@@ -19,14 +19,15 @@ export function SanctuarySelectorStrip({
     const searchParams = useSearchParams();
     const pathname = usePathname();
 
-    // Determine current sanctuary slug: prop override -> searchParam -> default Positano
+    // Prioritize searchParams over prop so clicking immediately reflects URL state
+    const urlSlug = searchParams?.get('sanctuary');
     const currentSlug = (
+        urlSlug ||
         activeSanctuarySlug ||
-        searchParams?.get('sanctuary') ||
         'sanctuary-positano'
     ).toLowerCase();
 
-    // Default route to current pathname if not explicitly passed
+    // Default route to current pathname or fallback to root
     const baseRoute = targetRoute || pathname || '/';
 
     return (
@@ -39,15 +40,17 @@ export function SanctuarySelectorStrip({
                     {SANCTUARIES_CATALOG.map(function (sanctuary: SanctuaryEnclaveSpec) {
                         const isCurrent = sanctuary.slug.toLowerCase() === currentSlug;
 
-                        // Preserve other query params while updating sanctuary
+                        // Preserve other query parameters (checkIn, checkOut, guests)
                         const nextParams = new URLSearchParams(searchParams?.toString() || '');
                         nextParams.set('sanctuary', sanctuary.slug);
+
+                        const targetHref = `${baseRoute}?${nextParams.toString()}`;
 
                         return (
                             <Link
                                 key={sanctuary.id}
-                                href={`${baseRoute}?${nextParams.toString()}`}
-                                scroll={false}
+                                href={targetHref}
+                                prefetch={false}
                                 className={`group relative flex-1 min-w-60 md:min-w-0 py-3.5 px-4 sm:px-5 transition-all duration-300 flex items-center justify-between gap-3 ${
                                     isCurrent
                                         ? 'bg-[#211f1c]'
@@ -56,18 +59,24 @@ export function SanctuarySelectorStrip({
                             >
                                 <div className="space-y-0.5 text-left">
                                     <div className="flex items-center gap-2">
-                                        <span className={`text-[9px] font-mono tracking-[0.25em] font-semibold uppercase ${
-                                            isCurrent ? 'text-[#bfa76f]' : 'text-[#8e763b]'
-                                        }`}>
+                                        <span
+                                            className={`text-[9px] font-mono tracking-[0.25em] font-semibold uppercase ${
+                                                isCurrent ? 'text-[#bfa76f]' : 'text-[#8e763b]'
+                                            }`}
+                                        >
                                             {sanctuary.code}
                                         </span>
                                         <span className="text-[9px] font-mono tracking-[0.14em] text-[#9c9489] uppercase">
                                             • {sanctuary.regionTag}
                                         </span>
                                     </div>
-                                    <p className={`text-[13px] font-serif tracking-[0.02em] font-medium transition-colors ${
-                                        isCurrent ? 'text-[#fcf9f4]' : 'text-[#dcdad5] group-hover:text-[#c5a86a]'
-                                    }`}>
+                                    <p
+                                        className={`text-[13px] font-serif tracking-[0.02em] font-medium transition-colors ${
+                                            isCurrent
+                                                ? 'text-[#fcf9f4]'
+                                                : 'text-[#dcdad5] group-hover:text-[#c5a86a]'
+                                        }`}
+                                    >
                                         {sanctuary.name}
                                     </p>
                                 </div>
@@ -94,4 +103,4 @@ export function SanctuarySelectorStrip({
     );
 }
 
-export default SanctuarySelectorStrip;
+export default SanctuarySelectorStrip

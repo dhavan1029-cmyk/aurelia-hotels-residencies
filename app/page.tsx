@@ -1,15 +1,13 @@
-import { HomePage } from "@/components/pages/hotel/HomePage";
+import { HomePage } from '@/components/pages/hotel/HomePage';
 
-export const metadata = {
-	title: 'Aurelia Hotels & Residencies'
+// CRITICAL: Forces Next.js App Router to evaluate searchParams dynamically on every request
+// export const dynamic = 'force-dynamic';
+
+interface PageProps {
+    searchParams: Promise<{ [key: string]: string | undefined }>;
 }
 
-export default function Home() {
-	return (
-    	<div className="bg-white">
-			
-            <HomePage></HomePage>
-            
-    	</div>
-  	);
+export default async function Page({ searchParams }: PageProps) {
+    const resolvedParams = await searchParams;
+    return <HomePage searchParams={Promise.resolve(resolvedParams)} />;
 }

@@ -54,7 +54,7 @@ export function Navbar() {
                     <Link href="/accommodations" onClick={() => setMobileMenuOpen(false)}>
                         Accommodations
                     </Link>
-                    <Link href="/experiences" onClick={() => setMobileMenuOpen(false)}>
+                    <Link href="/experiences?sanctuary=positano" onClick={() => setMobileMenuOpen(false)}>
                         Gastronomy & Spa
                     </Link>
                     <Link href="/heritage" onClick={() => setMobileMenuOpen(false)}>
