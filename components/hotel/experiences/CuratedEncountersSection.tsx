@@ -23,8 +23,8 @@ export interface SignatureEncounterItem {
     title: string;
     description: string;
     inclusionFootnote: string;
-    ctaLabel: string;
-    ctaHref: string;
+    ctaLabel?: string;
+    ctaHref?: string;
 }
 
 export interface SanctuaryCredentialMetric {
@@ -39,12 +39,14 @@ export interface CuratedEncountersSectionData {
     sectionEyebrow: string;
     sectionTitle: string;
     reservationsWindowNotice: string;
+    sanctuarySlug?: string;
     encounters: SignatureEncounterItem[];
     credentials?: SanctuaryCredentialMetric[];
 }
 
 export interface CuratedEncountersSectionProps {
     data?: Partial<CuratedEncountersSectionData>;
+    sanctuarySlug?: string;
     encounters?: SignatureEncounterItem[];
     credentials?: SanctuaryCredentialMetric[];
 }
@@ -127,7 +129,7 @@ function CredentialIcon({ type }: { type: SanctuaryCredentialMetric['iconType'] 
 }
 
 // ============================================================================
-// 3. SUB-COMPONENT: Serene Architectural Empty State
+// 3. SUB-COMPONENT: Architectural Empty State
 // ============================================================================
 
 function EncountersEmptyState() {
@@ -163,22 +165,35 @@ function EncountersEmptyState() {
 }
 
 // ============================================================================
-// 4. SUB-COMPONENT: Individual Encounter Card
+// 4. SUB-COMPONENT: Individual Encounter Card with Direct Booking Link
 // ============================================================================
 
-function EncounterCard({ item }: { item: SignatureEncounterItem }) {
+function EncounterCard({
+    item,
+    sanctuarySlug,
+}: {
+    item: SignatureEncounterItem;
+    sanctuarySlug?: string;
+}) {
+    // Determine the booking URL: favors custom ctaHref if supplied, otherwise routes directly to /experiences/checkout
+    const bookingUrl =
+        item.ctaHref ||
+        `/experiences/checkout?experience=${encodeURIComponent(item.slug || item.id)}${
+            sanctuarySlug ? `&sanctuary=${encodeURIComponent(sanctuarySlug)}` : ''
+        }`;
+
     return (
-        <article className="bg-white border border-[#e8e4dc] flex flex-col justify-between shadow-[0_4px_20px_rgba(31,30,29,0.03)] overflow-hidden">
+        <article className="bg-white border border-[#e8e4dc] flex flex-col justify-between shadow-[0_4px_20px_rgba(31,30,29,0.03)] overflow-hidden group">
             <div>
                 {/* Upper Image Container with Scrim & Price Pill */}
-                <div className="relative w-full h-55 sm:h-57.5 bg-[#1f1e1d]">
+                <div className="relative w-full h-55 sm:h-57.5 bg-[#1f1e1d] overflow-hidden">
                     {item.imageUrl ? (
                         <Image
                             src={item.imageUrl}
                             alt={item.imageAlt || item.title}
                             fill
                             sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-                            className="object-cover"
+                            className="object-cover transition-transform duration-700 group-hover:scale-105"
                         />
                     ) : (
                         <div className="absolute inset-0 flex items-center justify-center bg-[#242220] text-[#8e763b] font-mono text-[10px] tracking-widest uppercase">
@@ -195,7 +210,7 @@ function EncounterCard({ item }: { item: SignatureEncounterItem }) {
                     {/* Category Badge (Top Left) */}
                     {item.badgeCategory && (
                         <div className="absolute top-3.5 left-3.5">
-                            <span className="bg-[#1f1e1d]/90 text-[#fcf9f4] px-2.5 py-1 text-[9px] font-mono tracking-[0.18em] uppercase">
+                            <span className="bg-[#1f1e1d]/90 text-[#fcf9f4] px-2.5 py-1 text-[9px] font-mono tracking-[0.18em] uppercase border border-white/10">
                                 {item.badgeCategory}
                             </span>
                         </div>
@@ -249,17 +264,18 @@ function EncounterCard({ item }: { item: SignatureEncounterItem }) {
                 </div>
             </div>
 
-            {/* Bottom Footnote Strip & Inquire CTA */}
+            {/* Bottom Footnote Strip & Reserve CTA */}
             <div className="px-5 sm:px-6 pb-5 pt-3 border-t border-[#f6f3ee] flex items-center justify-between gap-3">
                 <span className="text-[10px] font-mono tracking-[0.16em] text-[#8e763b] uppercase truncate">
                     {item.inclusionFootnote || 'DIRECT PROTOCOL'}
                 </span>
 
                 <Link
-                    href={item.ctaHref || `/contact?experience=${encodeURIComponent(item.slug || item.id)}`}
-                    className="bg-[#f6f3ee] hover:bg-[#1f1e1d] hover:text-[#fcf9f4] text-[#1f1e1d] border border-[#e8e4dc] transition-all px-4 py-2 text-[10px] font-mono tracking-[0.16em] uppercase text-center shrink-0"
+                    href={bookingUrl}
+                    className="inline-flex items-center gap-1.5 bg-[#1f1e1d] hover:bg-[#34322e] text-[#fcf9f4] transition-all px-4 py-2 text-[10px] font-mono tracking-[0.18em] uppercase text-center shrink-0 shadow-xs focus:outline-none"
                 >
-                    {item.ctaLabel || 'Inquire Session'}
+                    <span>{item.ctaLabel || 'Reserve Expedition'}</span>
+                    <span className="text-xs text-[#bfa76f]">→</span>
                 </Link>
             </div>
         </article>
@@ -272,12 +288,14 @@ function EncounterCard({ item }: { item: SignatureEncounterItem }) {
 
 export function CuratedEncountersSection({
     data,
+    sanctuarySlug: propSanctuarySlug,
     encounters: propEncounters,
     credentials: propCredentials,
 }: CuratedEncountersSectionProps) {
     const sectionEyebrow = data?.sectionEyebrow || 'PRIVATE RITES • SENSORY CATALOG';
     const sectionTitle = data?.sectionTitle || 'Curated Signature Encounters';
     const reservationsWindowNotice = data?.reservationsWindowNotice || 'RESERVATIONS GOVERNED BY MAJORDOMO DESK';
+    const sanctuarySlug = propSanctuarySlug || data?.sanctuarySlug;
 
     // Support both `data.encounters` and top-level prop `encounters` with zero fake fallbacks
     const rawEncounters = propEncounters || data?.encounters;
@@ -326,23 +344,23 @@ export function CuratedEncountersSection({
                     <EncountersEmptyState />
                 ) : encounters.length === 1 ? (
                     <div className="max-w-lg mx-auto">
-                        <EncounterCard item={encounters[0]} />
+                        <EncounterCard item={encounters[0]} sanctuarySlug={sanctuarySlug} />
                     </div>
                 ) : encounters.length === 2 ? (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-7 max-w-4xl mx-auto items-stretch">
                         {encounters.map(function (item) {
-                            return <EncounterCard key={item.id} item={item} />;
+                            return <EncounterCard key={item.id} item={item} sanctuarySlug={sanctuarySlug} />;
                         })}
                     </div>
                 ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-7 items-stretch">
                         {encounters.map(function (item) {
-                            return <EncounterCard key={item.id} item={item} />;
+                            return <EncounterCard key={item.id} item={item} sanctuarySlug={sanctuarySlug} />;
                         })}
                     </div>
                 )}
 
-                {/* Institutional Credentials Bar (Rendered only when real credentials are provided) */}
+                {/* Institutional Credentials Bar */}
                 {hasCredentials && (
                     <div className="w-full bg-[#f6f3ee] border border-[#e8e4dc] p-6 sm:p-8">
                         <div

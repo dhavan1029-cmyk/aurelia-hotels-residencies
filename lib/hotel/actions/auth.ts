@@ -398,7 +398,6 @@ type FullUser = Prisma.UserGetPayload<{
             orderBy: {
                 checkInDate: "asc";
             };
-            take: 1;
         };
     };
 }>;

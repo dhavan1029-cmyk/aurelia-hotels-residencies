@@ -926,10 +926,10 @@ export function validatePhoneNumberStrict(
     rawPhone: string,
     countryIso: CountryIso2 | string = 'GB'
 ): StrictValidationResult {
+
     const rawInput = rawPhone || '';
     let digits = extractDigits(rawInput);
-    const plan = STRICT_COUNTRY_PLANS[countryIso as CountryIso2] || STRICT_COUNTRY_PLANS.GB;
-
+    const plan = STRICT_COUNTRY_PLANS[countryIso as CountryIso2];
     // Check 1: Empty
     if (!digits) {
         return {

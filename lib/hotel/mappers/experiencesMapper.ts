@@ -1,4 +1,3 @@
-// import type { Sanctuary, Experience, DiningVenue } from '@prisma/client';
 import type {
     ExperiencesTelemetryData,
     ExperiencesEditorialData,
@@ -6,8 +5,8 @@ import type {
     ExperienceCategoryId,
 } from '@/components/hotel/experiences/ExperiencesHeader';
 import type {
-    ExpeditionSpecItem,
-    FeaturedExpeditionData,
+    FeaturedExpeditionItem,
+    ExpeditionSchedulePill,
 } from '@/components/hotel/experiences/FeaturedExpeditionHeroSection';
 import type {
     DiningVenueMetric,
@@ -58,6 +57,8 @@ export interface ExperienceMediaDataJson {
     displayOrder?: number;
     inclusionFootnote?: string;
     badgeCategory?: string;
+    ctaLabel?: string;
+    ctaHref?: string;
 }
 
 export interface ExperienceNarrativeJson {
@@ -80,6 +81,12 @@ export interface ExperienceScheduleDataJson {
         icon?: string;
         primary?: string;
         sublabel?: string;
+    }>;
+    scheduleSlots?: Array<{
+        id: string;
+        slotTitle: string;
+        timeDisplay: string;
+        description: string;
     }>;
 }
 
@@ -122,6 +129,11 @@ function formatCoordinates(lat: number, lng: number): string {
     const latDir = lat >= 0 ? 'N' : 'S';
     const lngDir = lng >= 0 ? 'E' : 'W';
     return `${Math.abs(lat).toFixed(4)}°${latDir}, ${Math.abs(lng).toFixed(4)}°${lngDir}`;
+}
+
+function formatCurrencyAmount(amount: number, currency: string = 'EUR'): string {
+    const symbol = currency === 'EUR' ? '€' : currency === 'USD' ? '$' : currency === 'GBP' ? '£' : `${currency} `;
+    return `${symbol}${amount.toLocaleString()}`;
 }
 
 // ============================================================================
@@ -195,51 +207,10 @@ export function mapCategoryFilterOptions(
 export function mapToFeaturedExpeditionData(
     experience: Experience,
     sanctuary?: Sanctuary | null
-): FeaturedExpeditionData {
-    const id = experience.id;
+): FeaturedExpeditionItem {
     const media = parseJson<ExperienceMediaDataJson>(experience.mediaData, {});
     const narrative = parseJson<ExperienceNarrativeJson>(experience.narrative, {});
     const schedule = parseJson<ExperienceScheduleDataJson>(experience.scheduleData, {});
-
-    // Map schedule metrics into ExpeditionSpec items
-    const defaultSpecs: ExpeditionSpecItem[] = [
-        {
-            id,
-            label: 'DURATION',
-            value: `${Math.round(experience.durationMinutes / 60)} Hours (${experience.durationMinutes} Min)`,
-            iconType: 'duration',
-        },
-        {
-            id,
-            label: 'PARTY ALLOTMENT',
-            value: `Up to ${experience.maxPartySize} Patrons`,
-            iconType: 'party',
-        },
-        {
-            id,
-            label: 'MASTER CREW',
-            value: narrative.crewDescription?.split('&')[0]?.replace('Commanded by', '').trim() || 'Skipper & Sommelier',
-            iconType: 'crew',
-        },
-        {
-            id,
-            label: 'CULINARY PROVISIONS',
-            value: 'In-Cove Crudo Feast',
-            iconType: 'culinary',
-        },
-    ];
-
-    let specs = defaultSpecs;
-    if (Array.isArray(schedule.metrics) && schedule.metrics.length > 0) {
-        specs = schedule.metrics.map(function (m, idx) {
-            return {
-                id,
-                label: m.label || defaultSpecs[idx]?.label || 'SPECIFICATION',
-                value: m.value || defaultSpecs[idx]?.value || '',
-                iconType: (m.icon as ExpeditionSpecItem['iconType']) || defaultSpecs[idx]?.iconType || 'duration',
-            };
-        });
-    }
 
     const inclusions = Array.isArray(narrative.inclusions) && narrative.inclusions.length > 0
         ? narrative.inclusions
@@ -249,26 +220,50 @@ export function mapToFeaturedExpeditionData(
               'Sub-surface motorized Seabob exploration units & customized bath linens',
           ];
 
-    const priceFormatted = media.tariffFormatted || `${experience.currency === 'EUR' ? '€' : experience.currency + ' '}${experience.pricePerPerson.toLocaleString()}`;
+    const defaultScheduleSlots: ExpeditionSchedulePill[] = [
+        {
+            id: 'sunrise-calm',
+            slotTitle: 'Morning Sea Mist & Blue Grotto',
+            timeDisplay: '07:30 – 11:30',
+            description: 'Tranquil dawn cruise before coastal wake lines form',
+        },
+        {
+            id: 'golden-hour',
+            slotTitle: 'Sunset Faraglioni Apertivo Circuit',
+            timeDisplay: '17:00 – 21:00',
+            description: 'Candlelit champagne service moored beneath the limestone stacks',
+        },
+    ];
+
+    const scheduleSlots =
+        Array.isArray(schedule.scheduleSlots) && schedule.scheduleSlots.length > 0
+            ? schedule.scheduleSlots
+            : defaultScheduleSlots;
+
+    const priceFormatted =
+        media.tariffFormatted || formatCurrencyAmount(experience.pricePerPerson, experience.currency);
+
+    const sanctuarySlugParam = sanctuary?.slug ? `&sanctuary=${encodeURIComponent(sanctuary.slug)}` : '';
+    const defaultBookingHref = `/experiences/checkout?experience=${encodeURIComponent(experience.slug || experience.id)}${sanctuarySlugParam}`;
 
     return {
         id: experience.id,
         slug: experience.slug,
-        badgePrimary: media.badgePrimary || 'FLAGSHIP EXPEDITION',
-        badgeSecondary: media.badgeSecondary || experience.tagline.toUpperCase(),
+        categoryTag: media.badgePrimary || `${experience.category.toUpperCase().replace(/-/g, ' ')} • EXPEDITION`,
+        title: experience.title,
+        subtitle: media.circuitLabel || experience.tagline.toUpperCase(),
+        narrative: narrative.fullMonograph || narrative.shortDescription || experience.tagline,
+        priceFormatted,
+        priceUnit: media.priceUnit || 'PER GUEST',
         imageUrl: media.imageUrl || '/images/experiences/riva-aquarama-capri.jpg',
         imageAlt: media.imageAlt || experience.title,
-        circuitLabel: media.circuitLabel || experience.tagline.toUpperCase(),
-        imageHeadline: experience.title,
-        categoryEyebrow: `${experience.category.toUpperCase().replace('-', ' ')} • EXPEDITION`,
-        title: experience.title,
-        tariffLabel: 'TARIFF / GUEST',
-        priceFormatted,
-        description: narrative.fullMonograph || narrative.shortDescription || experience.tagline,
-        specs,
-        inclusions,
-        // ctaLabel: 'RESERVE CHARTER',
-        // ctaHref: `/checkout?experienceId=${encodeURIComponent(experience.id)}&slug=${encodeURIComponent(experience.slug)}`,
+        durationLabel: `${Math.round(experience.durationMinutes / 60)}h (${experience.durationMinutes} min)`,
+        vesselBerth: media.circuitLabel || `${sanctuary?.name || 'Sanctuary'} Marine Berth 01`,
+        commanderName: narrative.crewDescription || 'Commanded by Senior Skipper & Sommelier',
+        inclusionNotes: inclusions,
+        scheduleSlots,
+        ctaLabel: media.ctaLabel || 'Reserve & Inscribe Expedition',
+        ctaHref: media.ctaHref || defaultBookingHref,
     };
 }
 
@@ -276,14 +271,21 @@ export function mapToFeaturedExpeditionData(
 // 5. PHASE 3 MAPPER: Gastronomic Sanctuaries & Michelin Dining Venues
 // ============================================================================
 
-export function mapDiningVenueToViewModel(venue: DiningVenue): GastronomicVenueData {
+export function mapDiningVenueToViewModel(
+    venue: DiningVenue,
+    sanctuary?: Sanctuary | null
+): GastronomicVenueData {
     const media = parseJson<DiningVenueMediaDataJson>(venue.mediaData, {});
 
-    const metrics: DiningVenueMetric[] = [
-        { label: 'SEATINGS', value: media.seatings || venue.hours },
-        { label: 'DRESS CODE', value: venue.dressCode },
-        { label: 'CELLAR FOCUS', value: media.cellarFocus || 'Curated Regional Labels' },
-    ];
+    const metrics: DiningVenueMetric[] = Array.isArray(media.metrics) && media.metrics.length > 0
+        ? media.metrics
+        : [
+              { label: 'SEATINGS', value: media.seatings || venue.hours },
+              { label: 'DRESS CODE', value: venue.dressCode },
+              { label: 'CELLAR FOCUS', value: media.cellarFocus || 'Curated Regional Labels' },
+          ];
+
+    const sanctuarySlugParam = sanctuary?.slug ? `&sanctuary=${encodeURIComponent(sanctuary.slug)}` : '';
 
     return {
         id: venue.id,
@@ -298,8 +300,8 @@ export function mapDiningVenueToViewModel(venue: DiningVenue): GastronomicVenueD
         narrative: media.narrative || `${venue.name} presents an unhurried exploration of regional culinary craftsmanship.`,
         metrics,
         footnoteLabel: media.footnoteLabel || 'Private Table Reservation Mandate',
-        ctaLabel: media.ctaLabel || 'REQUEST TABLE',
-        ctaHref: media.ctaHref || `/contact?subject=dining-${encodeURIComponent(venue.id)}`,
+        ctaLabel: media.ctaLabel || 'RESERVE TABLE',
+        ctaHref: '',
         isPrimaryCta: media.isPrimaryCta !== false,
     };
 }
@@ -308,7 +310,10 @@ export function mapDiningVenueToViewModel(venue: DiningVenue): GastronomicVenueD
 // 6. PHASE 4 MAPPER: Curated Signature Encounters & Institutional Credentials
 // ============================================================================
 
-export function mapExperienceToSignatureEncounter(experience: Experience): SignatureEncounterItem {
+export function mapExperienceToSignatureEncounter(
+    experience: Experience,
+    sanctuary?: Sanctuary | null
+): SignatureEncounterItem {
     const media = parseJson<ExperienceMediaDataJson>(experience.mediaData, {});
     const narrative = parseJson<ExperienceNarrativeJson>(experience.narrative, {});
     const schedule = parseJson<ExperienceScheduleDataJson>(experience.scheduleData, {});
@@ -320,7 +325,7 @@ export function mapExperienceToSignatureEncounter(experience: Experience): Signa
     ];
 
     if (Array.isArray(schedule.metrics) && schedule.metrics.length > 0) {
-        metrics = schedule.metrics.slice(0, 2).map(function (m) {
+        metrics = schedule.metrics.slice(0, 3).map(function (m) {
             return {
                 primary: m.primary || m.value || `${experience.durationMinutes} MIN`,
                 sublabel: m.sublabel || m.label || 'DETAILS',
@@ -328,12 +333,16 @@ export function mapExperienceToSignatureEncounter(experience: Experience): Signa
         });
     }
 
-    const priceFormatted = media.tariffFormatted || `${experience.currency === 'EUR' ? '€' : experience.currency + ' '}${experience.pricePerPerson.toLocaleString()}`;
+    const priceFormatted =
+        media.tariffFormatted || formatCurrencyAmount(experience.pricePerPerson, experience.currency);
+
+    const sanctuarySlugParam = sanctuary?.slug ? `&sanctuary=${encodeURIComponent(sanctuary.slug)}` : '';
+    const defaultBookingHref = `/experiences/checkout?experience=${encodeURIComponent(experience.slug || experience.id)}${sanctuarySlugParam}`;
 
     return {
         id: experience.id,
         slug: experience.slug,
-        badgeCategory: media.badgeCategory || experience.category.toUpperCase().replace('-', ' '),
+        badgeCategory: media.badgeCategory || experience.category.toUpperCase().replace(/-/g, ' '),
         imageUrl: media.imageUrl || '/images/experiences/roman-caldarium-bath.jpg',
         imageAlt: media.imageAlt || experience.title,
         priceFormatted,
@@ -341,9 +350,9 @@ export function mapExperienceToSignatureEncounter(experience: Experience): Signa
         metrics,
         title: experience.title,
         description: narrative.shortDescription || narrative.fullMonograph || experience.tagline,
-        inclusionFootnote: media.inclusionFootnote || 'PRIVATIZED ACCESS',
-        ctaLabel: 'Inquire Session',
-        ctaHref: `/contact?subject=experience-${encodeURIComponent(experience.slug)}`,
+        inclusionFootnote: media.inclusionFootnote || 'DIRECT SANCTUARY PROTOCOL',
+        ctaLabel: media.ctaLabel || 'Reserve Expedition',
+        ctaHref: media.ctaHref || defaultBookingHref,
     };
 }
 
@@ -403,3 +412,45 @@ export function mapSanctuaryToPrivatizationData(sanctuary?: Sanctuary | null): S
     };
 }
 
+// ============================================================================
+// 8. MASTER COMPOSITE PAGE DATA RESOLVER
+// ============================================================================
+
+export function mapExperiencesPageData(
+    sanctuary: Sanctuary & {
+        experiences: Experience[];
+        diningVenues: DiningVenue[];
+    },
+    activeCategory: string = 'all'
+) {
+    const allExperiences = sanctuary.experiences || [];
+    const diningVenues = sanctuary.diningVenues || [];
+
+    // Filter experiences based on selected category
+    const filteredExperiences =
+        activeCategory === 'all'
+            ? allExperiences
+            : allExperiences.filter(function (e) {
+                  return e.category.toLowerCase().replace(/_/g, '-') === activeCategory;
+              });
+
+    const flagshipExperience = allExperiences[0];
+
+    return {
+        telemetry: mapSanctuaryToTelemetry(sanctuary),
+        editorial: mapSanctuaryToEditorialHeader(sanctuary),
+        featuredExpedition: flagshipExperience
+            ? mapToFeaturedExpeditionData(flagshipExperience, sanctuary)
+            : null,
+        diningVenues: diningVenues.map(function (venue) {
+            return mapDiningVenueToViewModel(venue, sanctuary);
+        }),
+        signatureEncounters: filteredExperiences.map(function (exp) {
+            return mapExperienceToSignatureEncounter(exp, sanctuary);
+        }),
+        sanctuaryCredentials: buildDefaultSanctuaryCredentials(),
+        privatization: mapSanctuaryToPrivatizationData(sanctuary),
+    };
+}
+
+export default mapExperiencesPageData

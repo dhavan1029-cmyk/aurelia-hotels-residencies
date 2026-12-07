@@ -27,6 +27,13 @@ import {
     mapSanctuaryToPrivatizationData,
 } from '@/lib/hotel/mappers/experiencesMapper';
 
+
+export const metadata = {
+    title: 'Curated Encounters & Gastronomic Sanctuaries | Aurelia Hotels & Residences',
+    description:
+        'Private marine charters, subterranean thermal caldaria, and Michelin-recognized dining across Aurelia sanctuaries in Positano, Cap d’Antibes, and St. Moritz.',
+};
+
 export interface ExperiencesPageProps {
     searchParams?: Promise<{
         sanctuary?: string;
@@ -144,11 +151,11 @@ export default async function ExperiencesPage({ searchParams }: ExperiencesPageP
     const rawCategory = resolvedParams.category || 'all';
     const activeCategory = normalizeCategory(rawCategory);
 
-    // 1. Resolve sanctuary specification from catalog
+    // 1. Resolve sanctuary specification from static catalog
     const sanctuarySpec = getSanctuaryBySlug(requestedSanctuarySlug);
 
     // 2. Query relational database with defensive error trapping
-    let sanctuaryDb = null;
+    let sanctuaryDb: any = null;
     let allExperiences: Array<any> = [];
     let diningVenues: Array<any> = [];
 
@@ -171,7 +178,6 @@ export default async function ExperiencesPage({ searchParams }: ExperiencesPageP
                         ],
                     },
                 },
-                // orderBy: { displayOrder: 'asc' },
             }),
             prisma.diningVenue.findMany({
                 where: {
@@ -189,11 +195,14 @@ export default async function ExperiencesPage({ searchParams }: ExperiencesPageP
         sanctuaryDb = sanctuaryRes;
         allExperiences = experiencesRes || [];
         diningVenues = diningRes || [];
-    } catch (err) {
+    } catch {
         sanctuaryDb = null;
         allExperiences = [];
         diningVenues = [];
     }
+
+    // Resolved sanctuary canonical slug
+    const resolvedSanctuarySlug = sanctuaryDb?.slug || sanctuarySpec.slug || requestedSanctuarySlug;
 
     // 3. Compute category counts for filter tabs with normalized category keys
     const categoryCounts: Record<string, number> = {};
@@ -218,18 +227,18 @@ export default async function ExperiencesPage({ searchParams }: ExperiencesPageP
               });
 
     // 5. Category-aware display decisions:
-    // - Featured expedition hero: Shown when 'all' or when category is 'marine-charters'
-    //   (or if the flagship belongs to the filtered category).
     const flagshipExperience =
         filteredExperiences.find(function (e) {
             return e.isFlagship;
-        }) || (activeCategory === 'all' ? allExperiences.find(function (e) { return e.isFlagship; }) || allExperiences[0] : filteredExperiences[0]);
+        }) ||
+        (activeCategory === 'all'
+            ? allExperiences.find(function (e) { return e.isFlagship; }) || allExperiences[0]
+            : filteredExperiences[0]);
 
     const shouldShowFlagshipHero =
         Boolean(flagshipExperience) &&
         (activeCategory === 'all' || activeCategory === 'marine-charters');
 
-    // - Gastronomic venues: Shown when viewing 'all' or specifically 'gastronomy-dining'
     const shouldShowDiningSection =
         diningVenues.length > 0 &&
         (activeCategory === 'all' || activeCategory === 'gastronomy-dining');
@@ -254,14 +263,13 @@ export default async function ExperiencesPage({ searchParams }: ExperiencesPageP
     const privatizationData = mapSanctuaryToPrivatizationData(sanctuaryDb || null);
 
     // 7. Check if sanctuary has any active catalog content
-    const hasAnyContent =
-        allExperiences.length > 0 || diningVenues.length > 0;
+    const hasAnyContent = allExperiences.length > 0 || diningVenues.length > 0;
 
     return (
         <main className="min-h-screen bg-[#fcf9f4] text-[#1f1e1d] flex flex-col font-sans">
             {/* 1. Global Multi-Sanctuary Navigation Strip */}
             <SanctuarySelectorStrip
-                activeSanctuarySlug={requestedSanctuarySlug}
+                activeSanctuarySlug={resolvedSanctuarySlug}
                 targetRoute="/experiences"
             />
 
@@ -278,12 +286,27 @@ export default async function ExperiencesPage({ searchParams }: ExperiencesPageP
                 <>
                     {/* 3. Flagship Expedition Hero Bento Card */}
                     {shouldShowFlagshipHero && featuredExpeditionData && (
-                        <FeaturedExpeditionHeroSection data={featuredExpeditionData} />
+                        <FeaturedExpeditionHeroSection
+                            data={{
+                                ...featuredExpeditionData,
+                                sanctuarySlug: resolvedSanctuarySlug,
+                            }}
+                            sanctuarySlug={resolvedSanctuarySlug}
+                            // expedition={featuredExpeditionData.expedition}
+                        />
                     )}
 
                     {/* 4. Gastronomic Sanctuaries & Michelin Showcase */}
                     {shouldShowDiningSection && (
-                        <GastronomicSanctuariesSection data={{ venues: gastronomicVenuesData }} />
+                        <GastronomicSanctuariesSection
+                            data={{
+                                sectionEyebrow: `CULINARY RESIDENCES • ${sanctuarySpec.regionTag.toUpperCase()}`,
+                                sanctuarySlug: resolvedSanctuarySlug,
+                                venues: gastronomicVenuesData,
+                            }}
+                            sanctuarySlug={resolvedSanctuarySlug}
+                            venues={gastronomicVenuesData}
+                        />
                     )}
 
                     {/* 5. Curated Signature Encounters & Institutional Credentials */}
@@ -297,9 +320,13 @@ export default async function ExperiencesPage({ searchParams }: ExperiencesPageP
                                 activeCategory === 'all'
                                     ? 'Curated Signature Encounters'
                                     : `${categoryOptions.find(function (c) { return c.id === activeCategory; })?.label || 'Signature'} Encounters`,
+                            sanctuarySlug: resolvedSanctuarySlug,
                             encounters: signatureEncounters,
                             credentials: sanctuaryCredentials,
                         }}
+                        sanctuarySlug={resolvedSanctuarySlug}
+                        encounters={signatureEncounters}
+                        credentials={sanctuaryCredentials}
                     />
                 </>
             ) : (
@@ -319,3 +346,4 @@ export default async function ExperiencesPage({ searchParams }: ExperiencesPageP
         </main>
     );
 }
+

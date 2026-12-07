@@ -44,7 +44,7 @@ export function ConfirmationPage({
     className = '',
 }: ConfirmationPageProps) {
 
-	console.log(heroData);
+	// console.log(heroData);
 
     return (
         <div

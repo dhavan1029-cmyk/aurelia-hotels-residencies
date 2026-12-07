@@ -33,11 +33,13 @@ export interface GastronomicSanctuariesData {
     sectionEyebrow?: string;
     sectionTitle?: string;
     sectionIntroMonograph?: string;
+    sanctuarySlug?: string;
     venues: GastronomicVenueData[];
 }
 
 export interface GastronomicSanctuariesSectionProps {
     data?: Partial<GastronomicSanctuariesData>;
+    sanctuarySlug?: string;
     venues?: GastronomicVenueData[];
 }
 
@@ -110,27 +112,40 @@ interface VenueCardProps {
     venue: GastronomicVenueData;
     isPrimary?: boolean;
     className?: string;
+    sanctuarySlug?: string;
 }
 
-function VenueCard({ venue, isPrimary = false, className = '' }: VenueCardProps) {
-    const defaultCtaLabel = isPrimary ? 'REQUEST TABLE' : 'EXPLORE VAULT LIST';
-    const defaultCtaHref = `/contact?subject=${encodeURIComponent(`dining-${venue.slug || venue.id}`)}`;
-    const footnote = venue.footnoteLabel || (isPrimary ? 'Private Table Reservation Mandate' : 'Dress Code: Smart Casual');
+function VenueCard({
+    venue,
+    isPrimary = false,
+    className = '',
+    sanctuarySlug,
+}: VenueCardProps) {
+    const defaultCtaLabel = isPrimary ? 'RESERVE TABLE' : 'EXPLORE CRU CELLAR';
+
+    // Route directly to /experiences/checkout with ?venue= so checkout renders the Dining Venue UI
+    const defaultBookingHref = `/experiences/checkout?venue=${encodeURIComponent(venue.slug || venue.id)}${
+        sanctuarySlug ? `&sanctuary=${encodeURIComponent(sanctuarySlug)}` : ''
+    }`;
+
+    const footnote =
+        venue.footnoteLabel ||
+        (isPrimary ? 'Private Table Reservation Mandate' : 'Sommelier Reserve • Smart Casual');
 
     return (
         <article
-            className={`bg-white border border-[#e8e4dc] flex flex-col justify-between shadow-[0_4px_24px_rgba(31,30,29,0.03)] overflow-hidden ${className}`}
+            className={`bg-white border border-[#e8e4dc] flex flex-col justify-between shadow-[0_4px_24px_rgba(31,30,29,0.03)] overflow-hidden group ${className}`}
         >
             <div>
                 {/* Upper Image Card with Badges & Overlay */}
-                <div className="relative w-full h-70 sm:h-85 bg-[#1f1e1d]">
+                <div className="relative w-full h-70 sm:h-85 bg-[#1f1e1d] overflow-hidden">
                     {venue.imageUrl ? (
                         <Image
                             src={venue.imageUrl}
                             alt={venue.imageAlt || venue.name}
                             fill
                             sizes={isPrimary ? '(max-width: 1024px) 100vw, 58vw' : '(max-width: 1024px) 100vw, 42vw'}
-                            className="object-cover"
+                            className="object-cover transition-transform duration-700 group-hover:scale-105"
                         />
                     ) : (
                         <div className="absolute inset-0 flex items-center justify-center bg-[#242220] text-[#8e763b] font-mono text-[10px] tracking-widest uppercase">
@@ -149,7 +164,7 @@ function VenueCard({ venue, isPrimary = false, className = '' }: VenueCardProps)
                         {venue.michelinStars && venue.michelinStars > 0 ? (
                             <MichelinStarsBadge count={venue.michelinStars} />
                         ) : venue.subBadgeLabel ? (
-                            <span className="bg-[#1f1e1d] text-[#fcf9f4] px-3 py-1 text-[9.5px] font-mono tracking-[0.16em] uppercase">
+                            <span className="bg-[#1f1e1d]/90 text-[#fcf9f4] border border-white/10 px-3 py-1 text-[9.5px] font-mono tracking-[0.16em] uppercase">
                                 {venue.subBadgeLabel}
                             </span>
                         ) : venue.badgeLabel ? (
@@ -230,14 +245,15 @@ function VenueCard({ venue, isPrimary = false, className = '' }: VenueCardProps)
                 </div>
 
                 <Link
-                    href={venue.ctaHref || defaultCtaHref}
-                    className={`w-full sm:w-auto transition-colors px-6 py-2.5 text-[10.5px] font-mono tracking-[0.16em] uppercase text-center ${
+                    href={defaultBookingHref}
+                    className={`w-full sm:w-auto inline-flex items-center justify-center gap-1.5 transition-all px-6 py-2.5 text-[10.5px] font-mono tracking-[0.16em] uppercase text-center shrink-0 shadow-xs focus:outline-none ${
                         isPrimary || venue.isPrimaryCta
-                            ? 'bg-[#1f1e1d] text-[#fcf9f4] hover:bg-[#33312f]'
+                            ? 'bg-[#1f1e1d] text-[#fcf9f4] hover:bg-[#34322e]'
                             : 'bg-[#f6f3ee] hover:bg-[#e8e4dc] border border-[#e8e4dc] text-[#1f1e1d]'
                     }`}
                 >
-                    {venue.ctaLabel || defaultCtaLabel}
+                    <span>{venue.ctaLabel || defaultCtaLabel}</span>
+                    <span className="text-xs text-[#bfa76f]">→</span>
                 </Link>
             </div>
         </article>
@@ -250,6 +266,7 @@ function VenueCard({ venue, isPrimary = false, className = '' }: VenueCardProps)
 
 export function GastronomicSanctuariesSection({
     data,
+    sanctuarySlug: propSanctuarySlug,
     venues: propVenues,
 }: GastronomicSanctuariesSectionProps) {
     const sectionEyebrow = data?.sectionEyebrow || 'CULINARY RESIDENCES • AURELIA EPICTETUS TABLE';
@@ -257,6 +274,7 @@ export function GastronomicSanctuariesSection({
     const sectionIntroMonograph =
         data?.sectionIntroMonograph ||
         'Culinary encounters chiseled into cliffsides and subterranean vaults, celebrating authentic terroirs and Michelin-recognized seasonal preparations.';
+    const sanctuarySlug = propSanctuarySlug || data?.sanctuarySlug;
 
     // Resolve venues strictly without mock fallback
     const rawVenues = propVenues || data?.venues;
@@ -293,15 +311,15 @@ export function GastronomicSanctuariesSection({
             {!hasVenues ? (
                 <GastronomicEmptyState />
             ) : venues.length === 1 ? (
-                /* Single Venue: Expanded 10-Col Centered Feature */
+                /* Single Venue: Expanded Feature */
                 <div className="max-w-4xl mx-auto">
-                    <VenueCard venue={venues[0]} isPrimary={true} />
+                    <VenueCard venue={venues[0]} isPrimary={true} sanctuarySlug={sanctuarySlug} />
                 </div>
             ) : venues.length === 2 ? (
                 /* Two Venues: Signature Asymmetric 7 / 5 Split */
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-                    <VenueCard venue={venues[0]} isPrimary={true} className="lg:col-span-7" />
-                    <VenueCard venue={venues[1]} isPrimary={false} className="lg:col-span-5" />
+                    <VenueCard venue={venues[0]} isPrimary={true} className="lg:col-span-7" sanctuarySlug={sanctuarySlug} />
+                    <VenueCard venue={venues[1]} isPrimary={false} className="lg:col-span-5" sanctuarySlug={sanctuarySlug} />
                 </div>
             ) : (
                 /* Three or More Venues: Balanced Bento Grid */
@@ -312,6 +330,7 @@ export function GastronomicSanctuariesSection({
                                 key={venue.id || idx}
                                 venue={venue}
                                 isPrimary={idx === 0}
+                                sanctuarySlug={sanctuarySlug}
                             />
                         );
                     })}
@@ -321,4 +340,4 @@ export function GastronomicSanctuariesSection({
     );
 }
 
-export default GastronomicSanctuariesSection;
+export default GastronomicSanctuariesSection

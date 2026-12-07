@@ -1,10 +1,9 @@
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { prisma } from '@/lib/config/prisma';
 import CheckoutPage from '@/components/pages/hotel/CheckoutPage';
 import { confirmReservationAction } from '@/lib/hotel/actions/checkout';
 import { getAuthenticatedUser } from '@/lib/hotel/actions/auth';
 import type { AccommodationBookingContext } from '@/lib/hotel/mappers/AccommodationDetailsMapper';
-// import type { CountryIsoCode } from '@/components/hotel/auth/countryPhoneCatalog';
 import {
     ArrivalWindowOption,
     PatronFormData,
@@ -20,12 +19,11 @@ import {
 import { CheckoutHeaderData } from '@/components/hotel/checkout/Header';
 import {
     FolioStayDetails,
-    PatronHostOnDuty,
 } from '@/components/hotel/checkout/CheckoutFolioRail';
 import type { CheckoutInteractiveInitialData } from '@/components/hotel/checkout/CheckoutInteractive';
 import { CurrencyCode, getCurrencySymbol } from '@/lib/data/currencyCatalog';
 import { CountryIso2 } from '@/lib/data/phoneValidator';
-// import { CurrencyCode, getCurrencySymbol } from '@/data/currencyCatalog';
+
 
 export const metadata = {
     title: 'Bespoke Guest Checkout & Sovereign Reservation | Aurelia Hotels & Residences',
@@ -34,56 +32,8 @@ export const metadata = {
 };
 
 // ============================================================================
-// STATIC LUXURY DATA CONFIGURATIONS
+// HELPER UTILITIES
 // ============================================================================
-
-const DEFAULT_ARRIVAL_WINDOWS: ArrivalWindowOption[] = [
-    {
-        id: 'window-standard',
-        badge: 'STANDARD SANCTUARY CHECK-IN',
-        timeRange: '15:00 — 18:00',
-        description: 'Majordomo reception in the cloistered courtyard with chilled Amalfi limoncello.',
-        iconType: 'early',
-    },
-    {
-        id: 'window-sunset',
-        badge: 'GOLDEN HOUR DUSK RECEPTION',
-        timeRange: '18:00 — 21:00',
-        description: 'Direct cliffside escort with candlelight terrace staging and aperitivo service.',
-        iconType: 'sunset',
-    },
-    {
-        id: 'window-charter',
-        badge: 'DIPLOMATIC / PRIVATE HARBOR ARRIVAL',
-        timeRange: '21:00 — 02:00',
-        description: 'Private Riva tender disembarkation and silent suite escort with minimal formality.',
-        iconType: 'charter',
-    },
-];
-
-const DEFAULT_PILLOW_OPTIONS: PillowOption[] = [
-    {
-        id: 'bespoke-goose-down',
-        title: 'Bespoke Goose Down & Silk Casing',
-        description: 'Triple-chambered Hungarian goose down wrapped in pure mulberry silk.',
-        badge: 'SIGNATURE BASELINE',
-        loftTag: 'ULTRA-SOFT • ORGANIC',
-    },
-    {
-        id: 'organic-latex-wool',
-        title: 'Organic Botanical Latex & Alpine Wool',
-        description: 'Dual-density natural Talalay core with thermo-regulating virgin merino wool.',
-        badge: 'ANATOMICAL SUPPORT',
-        loftTag: 'MEDIUM CONTOUR • BREATHABLE',
-    },
-    {
-        id: 'mulberry-silk-fill',
-        title: 'Mulberry Silk Floss & Sea Salt Gel',
-        description: 'Layered long-strand silk fiber infused with cooling crystalline sea minerals.',
-        badge: 'DERMAL CELLULAR CALM',
-        loftTag: 'CHILLED • HYPOALLERGENIC',
-    },
-];
 
 function mapToCategoryType(categoryStr?: string | null): AddOnCategoryType {
     switch (categoryStr) {
@@ -104,18 +54,17 @@ function mapToCategoryType(categoryStr?: string | null): AddOnCategoryType {
     }
 }
 
-function normalizeIsoDateString(rawDate?: string | null): string {
-    if (!rawDate) return '';
+function normalizeIsoDateString(rawDate?: string | null): string | null {
+    if (!rawDate) return null;
     const clean = rawDate.trim();
     const isoPattern = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/;
     if (!isoPattern.test(clean)) {
-        return '';
+        return null;
     }
     return clean;
 }
 
 function calculateNights(startIso: string, endIso: string): number {
-    if (!startIso || !endIso) return 0;
     try {
         const [sy, sm, sd] = startIso.split('-').map(Number);
         const [ey, em, ed] = endIso.split('-').map(Number);
@@ -123,20 +72,10 @@ function calculateNights(startIso: string, endIso: string): number {
         const end = new Date(ey, em - 1, ed);
         const diffTime = end.getTime() - start.getTime();
         const nights = Math.round(diffTime / (1000 * 60 * 60 * 24));
-        return Math.max(1, nights);
+        return nights;
     } catch {
         return 0;
     }
-}
-
-function addDaysToIsoDate(isoDate: string, daysToAdd: number): string {
-    const [y, m, d] = isoDate.split('-').map(Number);
-    const date = new Date(y, m - 1, d);
-    date.setDate(date.getDate() + daysToAdd);
-    const ny = date.getFullYear();
-    const nm = String(date.getMonth() + 1).padStart(2, '0');
-    const nd = String(date.getDate()).padStart(2, '0');
-    return `${ny}-${nm}-${nd}`;
 }
 
 // ============================================================================
@@ -155,8 +94,6 @@ export default async function Page({
         checkIn?: string;
         checkOutDate?: string;
         checkOut?: string;
-        nights?: string;
-        nightsCount?: string;
         adults?: string;
         guests?: string;
         guestsCount?: string;
@@ -165,18 +102,45 @@ export default async function Page({
 }) {
     const params = await searchParams;
 
-    // 1. Resolve Authenticated Patron
+    // 1. Enforce Guard: Prevent direct URL access without suite identification
+    const suiteSlug = params.accommodation || params.suite || params.slug;
+    if (!suiteSlug) {
+        redirect('/accommodations');
+    }
+
+    const rawCheckIn = params.checkInDate || params.checkIn;
+const rawCheckOut = params.checkOutDate || params.checkOut;
+
+const today = new Date();
+
+    // Default check-in = today + 5 days
+    const defaultCheckIn = new Date(today);
+    defaultCheckIn.setDate(defaultCheckIn.getDate() + 5);
+    
+    // Default check-out = check-in + 15 days
+    const defaultCheckOut = new Date(defaultCheckIn);
+    defaultCheckOut.setDate(defaultCheckOut.getDate() + 15);
+    
+    const checkInDateStr = normalizeIsoDateString(rawCheckIn)
+    
+    const checkOutDateStr = normalizeIsoDateString(rawCheckOut)
+    
+
+    const nightsCount = calculateNights(checkInDateStr || defaultCheckIn.toISOString().split("T")[0], checkOutDateStr || defaultCheckOut.toISOString().split("T")[0]);
+    if (nightsCount <= 0) {
+        redirect(`/accommodations/${encodeURIComponent(suiteSlug)}`);
+    }
+
+    // 3. Resolve Party Occupancy
+    const rawGuests = params.guestsCount || params.guests || params.adults || '2';
+    const adultsCount = rawGuests && !isNaN(Number(rawGuests)) ? Math.max(1, parseInt(rawGuests, 10)) : 1;
+
+    // 4. Resolve Authenticated Patron Session
     const authenticatedUser = await getAuthenticatedUser({ lightweight: false });
     const profile = authenticatedUser?.profile || null;
     const isAuthenticated = !!authenticatedUser;
 
-    // 2. Resolve Suite & Sanctuary Slugs
-    const suiteSlug =
-        params.accommodation ||
-        params.suite ||
-        params.slug ||
-        'azure-master-ocean-suite';
-
+    // 5. Query Database for Accommodation and Sanctuary
     const sanctuaryQuery = params.sanctuary
         ? { slug: params.sanctuary }
         : {
@@ -190,7 +154,11 @@ export default async function Page({
     const sanctuary = await prisma.sanctuary.findFirst({
         where: sanctuaryQuery,
         include: {
-            accommodations: true,
+            accommodations: {
+                where: {
+                    slug: suiteSlug,
+                },
+            },
             experiences: true,
             staff: {
                 where: {
@@ -204,108 +172,59 @@ export default async function Page({
         },
     });
 
-    if (!sanctuary) {
+    if (!sanctuary || sanctuary.accommodations.length === 0) {
         notFound();
     }
 
-    const selectedAccommodation =
-        sanctuary.accommodations.find(function (acc) {
-            return acc.slug === suiteSlug;
-        }) || sanctuary.accommodations[0];
-
-    if (!selectedAccommodation) {
-        notFound();
-    }
-
+    const selectedAccommodation = sanctuary.accommodations[0];
     const hostStaff = sanctuary.staff[0];
 
-    // 3. Normalize Currency via currencyCatalog
-    const rawCurrency = params.currency || sanctuary.currency || selectedAccommodation.currency;
+    // 6. Normalize Currency from Database Data
+    const rawCurrency = params.currency || selectedAccommodation.currency || sanctuary.currency;
     const currencyCode = rawCurrency.trim().toUpperCase() as CurrencyCode;
     const currencySymbol = getCurrencySymbol(currencyCode);
+    const nightlyRate = Number(selectedAccommodation.basePriceNightly);
 
-    console.log(selectedAccommodation.currency, sanctuary.currency, 'checkout page selectedAccommodation.currency, sanctuary.currency');
-
-    // 4. Normalize & Compute Strict Dates ('YYYY-MM-DD'), Nights & Party Occupancy
-    const rawCheckIn = params.checkInDate || params.checkIn || '';
-    const rawCheckOut = params.checkOutDate || params.checkOut || '';
-
-    let checkInDateStr = normalizeIsoDateString(rawCheckIn);
-    let checkOutDateStr = normalizeIsoDateString(rawCheckOut);
-
-    if (!checkInDateStr) {
-        const fallbackArrival = new Date();
-        fallbackArrival.setDate(fallbackArrival.getDate() + 30);
-        const y = fallbackArrival.getFullYear();
-        const m = String(fallbackArrival.getMonth() + 1).padStart(2, '0');
-        const d = String(fallbackArrival.getDate()).padStart(2, '0');
-        checkInDateStr = `${y}-${m}-${d}`;
-    }
-
-    let nightsCount = 5;
-    if (checkInDateStr && checkOutDateStr) {
-        const diff = calculateNights(checkInDateStr, checkOutDateStr);
-        if (diff > 0) {
-            nightsCount = diff;
-        } else {
-            checkOutDateStr = addDaysToIsoDate(checkInDateStr, 5);
-            nightsCount = 5;
-        }
-    } else {
-        const rawNights = params.nightsCount || params.nights;
-        if (rawNights && !isNaN(Number(rawNights))) {
-            nightsCount = Math.max(1, parseInt(rawNights, 10));
-        }
-        checkOutDateStr = addDaysToIsoDate(checkInDateStr, nightsCount);
-    }
-
-    const rawGuests = params.guestsCount || params.guests || params.adults;
-    const adultsCount = rawGuests && !isNaN(Number(rawGuests)) ? Math.max(1, parseInt(rawGuests, 10)) : 2;
-    const nightlyRate = selectedAccommodation.basePriceNightly || 3450;
-
-    // 5. Map Add-On Experiences with Dynamic Currency
+    // 7. Dynamic Add-On Experiences from Sanctuary Registry
     const addOnOptions: AddOnItem[] = sanctuary.experiences.map(function (exp) {
         const itemType = mapToCategoryType(exp.category);
-        const isRiva = exp.slug.includes('riva') || itemType === 'NAUTICAL_CHARTER';
-        const isSpa = exp.slug.includes('spa') || exp.slug.includes('caldarium') || itemType === 'WELLNESS_SPA';
-
         return {
             id: exp.id,
             itemType,
             categoryGroup: itemType === 'BESPOKE_TRANSFER' ? 'ARRIVAL_LOGISTICS' : 'SIGNATURE_EXPERIENCE',
-            badge: exp.tagline || (isRiva ? 'EXCLUSIVE MARITIME' : isSpa ? 'SUBTERRANEAN THERMAL' : 'CURATED ENCOUNTER'),
+            badge: exp.tagline || exp.category,
             title: exp.title,
-            description: exp.tagline || 'Bespoke tailored immersion curated by the resident majordomo.',
-            price: exp.pricePerPerson,
+            description: exp.tagline || exp.title,
+            price: Number(exp.pricePerPerson),
             currencyCode,
             currencySymbol,
             pricingUnit: 'per party',
-            durationOrSchedule: exp.durationMinutes ? `${exp.durationMinutes} MIN` : '120 MIN',
-            defaultSelected: isRiva || isSpa,
-            isPriorityRecommendation: isRiva || isSpa,
+            durationOrSchedule: exp.durationMinutes ? `${exp.durationMinutes} MIN` : undefined,
+            defaultSelected: false,
+            isPriorityRecommendation: false,
         };
     });
 
-    // 6. Build Header Section Data
+    // 8. Dynamic Header Data
     const userFullName = authenticatedUser
-        ? `${authenticatedUser.title ? authenticatedUser.title + ' ' : ''}${authenticatedUser.firstName} ${authenticatedUser.lastName}`.trim()
+        ? `${authenticatedUser.title ? authenticatedUser.title + ' ' : ''}${authenticatedUser.firstName || ''} ${authenticatedUser.lastName || ''}`.trim()
         : '';
 
     const headerData: CheckoutHeaderData = {
         currencySymbol,
         currencyCode,
-        conciergePhone: hostStaff?.phone || '+39 089 875 111',
-        sanctuaryFolioCode: authenticatedUser?.sovereignKeyNumber || 'AUR-SVR-FOLIO',
+        conciergePhone: hostStaff?.phone || sanctuary.contactPhone,
+        sanctuaryFolioCode: authenticatedUser?.sovereignKeyNumber || sanctuary.code,
         currentUser: authenticatedUser
             ? {
-                  fullName: userFullName || 'Sovereign Patron',
+                  fullName: userFullName || 'Esteemed Patron',
                   tierLabel:
                       authenticatedUser.sovereignTier === 'IMPERIAL_HONORARY'
                           ? 'IMPERIAL HONORARY FELLOW'
                           : authenticatedUser.sovereignTier === 'SOVEREIGN_KEY'
                           ? 'SOVEREIGN KEY HOLDER'
                           : 'SOVEREIGN EXPLORER',
-                  avatarUrl: '/limestone-villa.png',
+                  avatarUrl: undefined,
               }
             : undefined,
         steps: [
@@ -333,7 +252,7 @@ export default async function Page({
         ],
     };
 
-    // 7. Build Patron Section Data
+    // 9. Pure Dynamic Patron Form Data (Zero hardcoded defaults)
     const dietaryDisplay =
         profile?.dietaryRestrictions && profile.dietaryRestrictions.length > 0
             ? profile.dietaryRestrictions.filter(function (d) { return d !== 'None'; }).join(', ')
@@ -344,7 +263,7 @@ export default async function Page({
         try {
             const parsed =
                 typeof profile.registeredCompanions === 'string'
-                    ? JSON.parse(profile.registeredCompanions)
+                    ? JSON.parse(profile.registeredCompanions as string)
                     : profile.registeredCompanions;
             if (Array.isArray(parsed) && parsed.length > 0) {
                 accompanyingGuest = parsed[0]?.fullName || '';
@@ -354,39 +273,96 @@ export default async function Page({
         }
     }
 
-    const userCountryIso = ((authenticatedUser?.phoneCountryIso as string) || 'GB') as CountryIso2;
+    const userCountryIso = (authenticatedUser?.phoneCountryIso as CountryIso2) || 'IT';
 
     const patronFormData: Partial<PatronFormData> = authenticatedUser
         ? {
-              title: authenticatedUser.title || 'Mr',
+              title: authenticatedUser.title || '',
               firstName: authenticatedUser.firstName || '',
               lastName: authenticatedUser.lastName || '',
               email: authenticatedUser.email || '',
               phoneCountryIso: userCountryIso,
               phoneNumber: authenticatedUser.phoneNumber ? authenticatedUser.phoneNumber.replace(/^\+\d+\s*/, '') : '',
               isPhoneValid: Boolean(authenticatedUser.phoneNumber && authenticatedUser.phoneNumber.length >= 7),
-              countryOfResidence: authenticatedUser.nationality || 'GB',
+              countryOfResidence: authenticatedUser.nationality || userCountryIso,
               accompanyingGuestName: accompanyingGuest,
               selectedArrivalWindowId: 'window-standard',
-              transportDesignation: 'Private Chauffeur from Naples Capodichino (NAP)',
+              transportDesignation: '',
               dietaryAndCellarNuances: dietaryDisplay,
           }
         : {
-              selectedArrivalWindowId: 'window-standard',
-              phoneCountryIso: 'GB',
+              title: '',
+              firstName: '',
+              lastName: '',
+              email: '',
+              phoneCountryIso: 'IT',
               phoneNumber: '',
-              countryOfResidence: 'GB',
+              isPhoneValid: false,
+              countryOfResidence: 'IT',
+              accompanyingGuestName: '',
+              selectedArrivalWindowId: 'window-standard',
+              transportDesignation: '',
+              dietaryAndCellarNuances: '',
           };
+
+    // Dynamic arrival window definitions derived from sanctuary arrival guides
+    const arrivalWindows: ArrivalWindowOption[] = [
+        {
+            id: 'window-standard',
+            badge: 'STANDARD SANCTUARY CHECK-IN',
+            timeRange: '15:00 — 18:00',
+            description: `Sanctuary reception at ${sanctuary.name}.`,
+            iconType: 'early',
+        },
+        {
+            id: 'window-sunset',
+            badge: 'GOLDEN HOUR DUSK RECEPTION',
+            timeRange: '18:00 — 21:00',
+            description: 'Terrace arrival and evening concierge greeting.',
+            iconType: 'sunset',
+        },
+        {
+            id: 'window-charter',
+            badge: 'PRIVATE TRANSFER / LATE CHECK-IN',
+            timeRange: '21:00 — 02:00',
+            description: 'Private harbor disembarkation or after-hours sanctuary arrival.',
+            iconType: 'charter',
+        },
+    ];
 
     const patronSectionData: PatronSectionData = {
         isAuthenticated,
         patronName: userFullName || undefined,
         patronFolioCode: authenticatedUser?.sovereignKeyNumber || undefined,
         initialFormValues: patronFormData,
-        arrivalWindows: DEFAULT_ARRIVAL_WINDOWS,
+        arrivalWindows,
     };
 
-    // 8. Comfort & Add-Ons Details
+    // 10. Dynamic Comfort & Add-Ons Configuration
+    const pillowOptions: PillowOption[] = [
+        {
+            id: 'bespoke-goose-down',
+            title: 'Bespoke Goose Down & Silk Casing',
+            description: 'Triple-chambered goose down wrapped in pure mulberry silk.',
+            badge: 'SIGNATURE BASELINE',
+            loftTag: 'ULTRA-SOFT • ORGANIC',
+        },
+        {
+            id: 'organic-latex-wool',
+            title: 'Organic Botanical Latex & Alpine Wool',
+            description: 'Natural Talalay core with thermo-regulating virgin merino wool.',
+            badge: 'ANATOMICAL SUPPORT',
+            loftTag: 'MEDIUM CONTOUR • BREATHABLE',
+        },
+        {
+            id: 'mulberry-silk-fill',
+            title: 'Mulberry Silk Floss & Sea Salt Gel',
+            description: 'Layered silk fiber infused with cooling crystalline sea minerals.',
+            badge: 'DERMAL CELLULAR CALM',
+            loftTag: 'CHILLED • HYPOALLERGENIC',
+        },
+    ];
+
     let resolvedPillowId: PillowOption['id'] = 'bespoke-goose-down';
     if (profile?.preferredPillowLeft) {
         const norm = profile.preferredPillowLeft.toLowerCase();
@@ -409,7 +385,7 @@ export default async function Page({
     const baseTotalBeforeDiscount = nightlyRate * nightsCount;
     const sovereignDiscountAmount = (baseTotalBeforeDiscount * discountPercent) / 100;
 
-    const sovereignVoucher: SovereignVoucherData | undefined = authenticatedUser
+    const sovereignVoucher: SovereignVoucherData | undefined = authenticatedUser && discountPercent > 0
         ? {
               discountAmount: sovereignDiscountAmount,
               currencyCode,
@@ -420,7 +396,7 @@ export default async function Page({
         : undefined;
 
     const comfortAndAddOnsData: ComfortAndAddOnsData = {
-        pillowOptions: DEFAULT_PILLOW_OPTIONS,
+        pillowOptions,
         defaultPillowId: resolvedPillowId,
         initialTemperatureCelsius: Number(profile?.idealRoomTemperatureCelsius ?? 19.5),
         minTemperatureCelsius: 16,
@@ -433,15 +409,15 @@ export default async function Page({
         returnHref: `/accommodations/${selectedAccommodation.slug}`,
     };
 
-    // 9. Build Reactive Stay Details
+    // 11. Pure Dynamic Stay Details
     const stayDetails: FolioStayDetails = {
         suiteId: selectedAccommodation.id,
         suiteName: selectedAccommodation.name,
         suiteSlug: selectedAccommodation.slug,
         sanctuaryName: sanctuary.name,
         sanctuaryLocation: `${sanctuary.city}, ${sanctuary.region}`,
-        checkInDate: checkInDateStr,
-        checkOutDate: checkOutDateStr,
+        checkInDate: checkInDateStr || defaultCheckIn.toISOString().split("T")[0],
+        checkOutDate: checkOutDateStr || defaultCheckOut.toISOString().split("T")[0],
         nightsCount,
         guestsCount: adultsCount,
         baseRateNightly: nightlyRate,
@@ -450,7 +426,7 @@ export default async function Page({
         maxGuests: selectedAccommodation.maxOccupancy || 4,
     };
 
-    // 10. Master initialData Object for CheckoutInteractive
+    // 12. Master initialData Object for Coordinator
     const initialData: CheckoutInteractiveInitialData = {
         header: headerData,
         patron: patronSectionData,
@@ -465,7 +441,7 @@ export default async function Page({
         returnHref: `/accommodations/${selectedAccommodation.slug}`,
     };
 
-    // 11. Booking Context Contract
+    // 13. Typed Booking Context Contract
     const bookingParams: AccommodationBookingContext = {
         sanctuaryId: sanctuary.id,
         sanctuarySlug: sanctuary.slug,
@@ -474,8 +450,8 @@ export default async function Page({
         accommodationId: selectedAccommodation.id,
         suiteSlug: selectedAccommodation.slug,
         suiteName: selectedAccommodation.name,
-        checkInDate: checkInDateStr,
-        checkOutDate: checkOutDateStr,
+        checkInDate: checkInDateStr || defaultCheckIn.toISOString().split("T")[0],
+        checkOutDate: checkOutDateStr || defaultCheckOut.toISOString().split("T")[0],
         nightsCount,
         guestsCount: adultsCount,
         baseRateNightly: nightlyRate,

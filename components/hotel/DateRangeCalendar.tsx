@@ -11,6 +11,7 @@ export interface DateRangeCalendarProps {
     onClearDates?: () => void;
     minStayNights?: number;       // default 1
     maxStayNights?: number;       // default 90
+    maxDate?: string | Date;      // Upper booking horizon (defaults to 18 months ahead)
     initialMonth?: Date;          // default view month
     compact?: boolean;            // Single-month compact mode (ideal for sidebars & rails)
     className?: string;
@@ -80,6 +81,7 @@ export function DateRangeCalendar({
     onClearDates,
     minStayNights = 1,
     maxStayNights = 90,
+    maxDate,
     initialMonth,
     compact = false,
     className = '',
@@ -159,19 +161,6 @@ export function DateRangeCalendar({
         [isOpen, onClose]
     );
 
-    // Month Navigation
-    function handlePrevMonth() {
-        setViewDate(function (curr) {
-            return new Date(curr.getFullYear(), curr.getMonth() - 1, 1);
-        });
-    }
-
-    function handleNextMonth() {
-        setViewDate(function (curr) {
-            return new Date(curr.getFullYear(), curr.getMonth() + 1, 1);
-        });
-    }
-
     // Baseline: Today at 00:00:00
     const today = useMemo(function () {
         const d = new Date();
@@ -179,7 +168,27 @@ export function DateRangeCalendar({
         return d;
     }, []);
 
-    const todayIso = toISODate(today);
+    const todayIso = useMemo(function () {
+        return toISODate(today);
+    }, [today]);
+
+    // Maximum Horizon Calculation (18 Months from today if not specified)
+    const effectiveMaxDate = useMemo(function () {
+        if (maxDate) {
+            if (typeof maxDate === 'string') {
+                return parseISODate(maxDate);
+            }
+            return maxDate;
+        }
+        // Default: Exactly 18 calendar months ahead
+        const limit = new Date(today);
+        limit.setMonth(limit.getMonth() + 18);
+        return limit;
+    }, [maxDate, today]);
+
+    const maxDateIso = useMemo(function () {
+        return toISODate(effectiveMaxDate);
+    }, [effectiveMaxDate]);
 
     const month1 = useMemo(
         function () {
@@ -195,6 +204,7 @@ export function DateRangeCalendar({
         [viewDate]
     );
 
+    // Navigation Boundary Checks
     const isPrevDisabled = useMemo(
         function () {
             const currentMonthFirst = new Date(today.getFullYear(), today.getMonth(), 1);
@@ -202,6 +212,35 @@ export function DateRangeCalendar({
         },
         [month1, today]
     );
+
+    const isNextDisabled = useMemo(
+        function () {
+            const maxMonthFirst = new Date(
+                effectiveMaxDate.getFullYear(),
+                effectiveMaxDate.getMonth(),
+                1
+            );
+            // In dual-month mode, month2 is the leading boundary; in compact, month1 is the boundary
+            const leadingMonth = compact ? month1 : month2;
+            return leadingMonth >= maxMonthFirst;
+        },
+        [compact, month1, month2, effectiveMaxDate]
+    );
+
+    // Month Navigation Handlers
+    function handlePrevMonth() {
+        if (isPrevDisabled) return;
+        setViewDate(function (curr) {
+            return new Date(curr.getFullYear(), curr.getMonth() - 1, 1);
+        });
+    }
+
+    function handleNextMonth() {
+        if (isNextDisabled) return;
+        setViewDate(function (curr) {
+            return new Date(curr.getFullYear(), curr.getMonth() + 1, 1);
+        });
+    }
 
     const nightsCount = useMemo(
         function () {
@@ -223,6 +262,10 @@ export function DateRangeCalendar({
         return dateIso < todayIso;
     }
 
+    function isDateBeyondMax(dateIso: string): boolean {
+        return dateIso > maxDateIso;
+    }
+
     function isDateExceedingMax(dateIso: string): boolean {
         if (!pendingCheckIn) return false;
         const nights = calculateNights(pendingCheckIn, dateIso);
@@ -231,7 +274,7 @@ export function DateRangeCalendar({
 
     // Cell Click Interaction Protocol
     function handleDateClick(dateIso: string) {
-        if (isDatePast(dateIso)) return;
+        if (isDatePast(dateIso) || isDateBeyondMax(dateIso)) return;
 
         if (activeField === 'checkIn') {
             setPendingCheckIn(dateIso);
@@ -261,7 +304,7 @@ export function DateRangeCalendar({
             }
 
             setPendingCheckOut(dateIso);
-            setActiveField('checkIn')
+            setActiveField('checkIn');
         }
     }
 
@@ -309,6 +352,7 @@ export function DateRangeCalendar({
             const dateIso = toISODate(dateObj);
 
             const isPast = isDatePast(dateIso);
+            const isBeyondMax = isDateBeyondMax(dateIso);
             const isToday = dateIso === todayIso;
             const isCheckIn = dateIso === pendingCheckIn;
             const isCheckOut = dateIso === pendingCheckOut;
@@ -326,7 +370,7 @@ export function DateRangeCalendar({
                 dateIso > pendingCheckIn &&
                 dateIso < effectiveEnd;
 
-            const isDisabled = isPast || isExceedingMax;
+            const isDisabled = isPast || isBeyondMax || isExceedingMax;
 
             let cellStyle = 'text-[#1f1e1d] hover:bg-[#eeeae2]';
             let containerBg = 'bg-transparent';
@@ -368,7 +412,9 @@ export function DateRangeCalendar({
                         }}
                         aria-label={`${dateObj.toLocaleDateString('en-US', { dateStyle: 'full' })}${
                             isCheckIn ? ' - Selected Check-in' : ''
-                        }${isCheckOut ? ' - Selected Check-out' : ''}`}
+                        }${isCheckOut ? ' - Selected Check-out' : ''}${
+                            isBeyondMax ? ' - Outside 18-month reservation horizon' : ''
+                        }`}
                         className={`w-7.5 h-7.5 sm:w-8 sm:h-8 flex items-center justify-center font-sans text-[11px] sm:text-xs transition-colors duration-150 cursor-pointer ${cellStyle}`}
                     >
                         <span>{day}</span>
@@ -423,7 +469,7 @@ export function DateRangeCalendar({
             <div className="flex items-start justify-between pb-3 border-b border-[#f2ede4]">
                 <div className="space-y-0.5">
                     <span className="text-[8.5px] font-mono font-semibold uppercase tracking-[0.22em] text-[#8e763b] block">
-                        RESERVATION HORIZON
+                        RESERVATION HORIZON (18-MONTH MAXIMUM)
                     </span>
                     <h3 className="font-serif text-lg sm:text-xl font-normal text-[#1f1e1d] tracking-tight leading-none">
                         Select Stay Dates
@@ -498,7 +544,7 @@ export function DateRangeCalendar({
                         </div>
                     ) : (
                         <span className="text-[10px] text-[#78756e] italic">
-                            {pendingCheckIn && !pendingCheckOut ? 'Now select departure date' : 'Select arrival date'}
+                            {pendingCheckIn && !pendingCheckOut ? 'Now select departure date' : 'Select arrival date within 18 months'}
                         </span>
                     )}
                 </div>
@@ -524,9 +570,10 @@ export function DateRangeCalendar({
 
                 <button
                     type="button"
+                    disabled={isNextDisabled}
                     onClick={handleNextMonth}
                     aria-label="Next month"
-                    className="p-1.5 bg-[#f6f3ee] hover:bg-[#eeeae2] border border-[#ded9ce] text-[#1f1e1d] transition-colors cursor-pointer"
+                    className="p-1.5 bg-[#f6f3ee] hover:bg-[#eeeae2] border border-[#ded9ce] text-[#1f1e1d] disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
                 >
                     <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                         <polyline points="9 18 15 12 9 6" />
@@ -545,6 +592,11 @@ export function DateRangeCalendar({
                         {renderMonthGrid(month2)}
                     </div>
                 )}
+            </div>
+
+            {/* Horizon Limit Note */}
+            <div className="px-1 py-1.5 bg-[#fcfaf7] border border-[#f0ece3] text-[9.5px] font-mono text-[#8e8a82] text-center">
+                HORIZON LIMIT: {effectiveMaxDate.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })} • BEYOND 18 MONTHS ENCLAVE DESK INQUIRY REQUIRED
             </div>
 
             {/* Footer Actions */}
@@ -581,3 +633,4 @@ export function DateRangeCalendar({
 }
 
 export default DateRangeCalendar;
+
