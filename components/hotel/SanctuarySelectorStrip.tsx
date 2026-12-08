@@ -33,10 +33,10 @@ export function SanctuarySelectorStrip({
     return (
         <nav
             aria-label="Global Sanctuary Selector"
-            className={`w-full bg-[#181716] border-b border-[#2d2b27] text-[#fcf9f4] sticky top-0 z-40 shadow-[0_4px_24px_rgba(0,0,0,0.35)] ${className}`}
+            className={`w-full bg-[#fcf9f4] border-b border-[#e8e4dc] text-[#1f1e1d] sticky top-0 z-40 shadow-[0_2px_12px_rgba(31,30,29,0.04)] ${className}`}
         >
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                <div className="flex items-stretch justify-start md:justify-between overflow-x-auto scrollbar-none divide-x divide-[#2b2925]">
+                <div className="flex items-stretch justify-start md:justify-between overflow-x-auto scrollbar-none divide-x divide-[#e8e4dc]">
                     {SANCTUARIES_CATALOG.map(function (sanctuary: SanctuaryEnclaveSpec) {
                         const isCurrent = sanctuary.slug.toLowerCase() === currentSlug;
 
@@ -53,28 +53,28 @@ export function SanctuarySelectorStrip({
                                 prefetch={false}
                                 className={`group relative flex-1 min-w-60 md:min-w-0 py-3.5 px-4 sm:px-5 transition-all duration-300 flex items-center justify-between gap-3 ${
                                     isCurrent
-                                        ? 'bg-[#211f1c]'
-                                        : 'hover:bg-[#1c1b18] opacity-70 hover:opacity-100'
+                                        ? 'bg-[#f6f3ee]'
+                                        : 'bg-[#fcf9f4] hover:bg-[#f6f3ee]/60 opacity-75 hover:opacity-100'
                                 }`}
                             >
                                 <div className="space-y-0.5 text-left">
                                     <div className="flex items-center gap-2">
                                         <span
                                             className={`text-[9px] font-mono tracking-[0.25em] font-semibold uppercase ${
-                                                isCurrent ? 'text-[#bfa76f]' : 'text-[#8e763b]'
+                                                isCurrent ? 'text-[#8e763b]' : 'text-[#716f6a]'
                                             }`}
                                         >
                                             {sanctuary.code}
                                         </span>
-                                        <span className="text-[9px] font-mono tracking-[0.14em] text-[#9c9489] uppercase">
+                                        <span className="text-[9px] font-mono tracking-[0.14em] text-[#716f6a] uppercase">
                                             • {sanctuary.regionTag}
                                         </span>
                                     </div>
                                     <p
                                         className={`text-[13px] font-serif tracking-[0.02em] font-medium transition-colors ${
                                             isCurrent
-                                                ? 'text-[#fcf9f4]'
-                                                : 'text-[#dcdad5] group-hover:text-[#c5a86a]'
+                                                ? 'text-[#1f1e1d]'
+                                                : 'text-[#52504b] group-hover:text-[#1f1e1d]'
                                         }`}
                                     >
                                         {sanctuary.name}
@@ -82,17 +82,17 @@ export function SanctuarySelectorStrip({
                                 </div>
 
                                 <div className="hidden lg:flex flex-col items-end text-right space-y-0.5 shrink-0">
-                                    <span className="text-[9px] font-mono tracking-[0.15em] text-[#bfa76f]">
+                                    <span className="text-[9px] font-mono tracking-[0.15em] text-[#8e763b] font-semibold">
                                         {sanctuary.elevation}
                                     </span>
-                                    <span className="text-[8.5px] font-mono tracking-widest text-[#706a62]">
+                                    <span className="text-[8.5px] font-mono tracking-widest text-[#716f6a]">
                                         {sanctuary.coordinatesDisplay}
                                     </span>
                                 </div>
 
                                 {/* Active Monolithic Gold Indicator Bar */}
                                 {isCurrent && (
-                                    <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-linear-to-r from-transparent via-[#bfa76f] to-transparent shadow-[0_0_8px_rgba(191,167,111,0.6)]" />
+                                    <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#8e763b]" />
                                 )}
                             </Link>
                         );
@@ -103,4 +103,4 @@ export function SanctuarySelectorStrip({
     );
 }
 
-export default SanctuarySelectorStrip
+export default SanctuarySelectorStrip;
