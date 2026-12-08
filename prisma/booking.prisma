@@ -12,7 +12,7 @@ model Booking {
   childrenCount            Int                   @default(0)
   specialRequests          String?
   status                   BookingStatus         @default(PENDING_PAYMENT)
-  currency                 String                @default("EUR")
+  currency                 CurrencyCode          @default("EUR")
   roomNightlyTotal         Float
   experiencesTotal         Float                 @default(0.0)
   taxesAndServiceTotal     Float
@@ -29,7 +29,7 @@ model Booking {
   guestLastName            String?               @default("Esteemed")
   guestEmail               String?               @default("patron@aureliahotels.com")
   guestPhone               String?               @default("+39089875111")
-  guestCountryIso          String?               @default("IT")
+  guestCountryIso          CountryIso2?          @default("IT")
   accompanyingGuestName    String?
   selectedArrivalWindowId  String?               @default("window-standard")
   transportDesignation     String?
@@ -80,7 +80,7 @@ model PaymentFolio {
   id                 String   @id @default(cuid())
   bookingId          String   @unique
   status             String   @default("OPEN")
-  currency           String   @default("EUR")
+  currency           CurrencyCode   @default("EUR")
   payments           Json
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt

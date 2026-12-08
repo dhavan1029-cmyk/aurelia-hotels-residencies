@@ -241,3 +241,46 @@ enum PaymentFolioStatus {
   PARTIALLY_REFUNDED
   REFUNDED
 }
+
+enum CurrencyCode {
+    EUR
+    USD
+    GBP
+    CHF
+    JPY
+    AED
+    SAR
+    QAR
+    KWD
+    BHD
+    OMR
+    SGD
+    HKD
+    CAD
+    AUD
+    NZD
+    SEK
+    NOK
+    DKK
+    INR
+    CNY
+    KRW
+    BRL
+    MXN
+    ZAR
+    TRY
+    THB
+    IDR
+    MYR
+    PHP
+    VND
+    EGP
+    PLN
+    CZK
+    HUF
+    ILS
+    CLP
+    COP
+    ARS
+    MAD
+}

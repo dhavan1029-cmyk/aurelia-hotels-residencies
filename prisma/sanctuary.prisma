@@ -31,17 +31,21 @@ model Sanctuary {
 }
 
 model DiningVenue {
-  id            String    @id @default(cuid())
-  sanctuaryId   String
-  name          String
-  cuisineType   String
-  michelinStars Int?
-  dressCode     String
-  hours         String
-  mediaData     Json
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  sanctuary     Sanctuary @relation(fields: [sanctuaryId], references: [id], onDelete: Cascade)
+  id               String    @id @default(cuid())
+  sanctuaryId      String
+  slug             String    @unique
+  name             String
+  cuisineType      String
+  michelinStars    Int?
+  maxPartySize     Int      @default(6)
+  tastingMenuPrice Int      @default(0)
+  currency         String   @default("EUR")
+  dressCode        String
+  hours            String
+  mediaData        Json
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  sanctuary        Sanctuary @relation(fields: [sanctuaryId], references: [id], onDelete: Cascade)
 }
 
 model Experience {

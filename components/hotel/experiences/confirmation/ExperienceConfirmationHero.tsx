@@ -6,6 +6,9 @@ export interface ExperienceConfirmationHeroProps {
 }
 
 export function ExperienceConfirmationHero({ data }: ExperienceConfirmationHeroProps) {
+    const isDining = data.bookingType === 'DINING_RESERVATION';
+    const isLinkedFolio = data.settlementMode === 'LINKED_FOLIO';
+
     return (
         <section
             aria-labelledby="confirmation-hero-heading"
@@ -15,7 +18,11 @@ export function ExperienceConfirmationHero({ data }: ExperienceConfirmationHeroP
             <div className="absolute inset-0 z-0">
                 <Image
                     src={data.heroImageUrl}
-                    alt="Aurelia Sanctuary Maritime Expedition"
+                    alt={
+                        isDining
+                            ? 'Aurelia Sanctuary Gastronomic Venue'
+                            : 'Aurelia Sanctuary Maritime Expedition'
+                    }
                     fill
                     priority
                     className="object-cover object-center opacity-35"
@@ -73,10 +80,10 @@ export function ExperienceConfirmationHero({ data }: ExperienceConfirmationHeroP
 
                 {/* 4-Column Key Telemetry Summary Strip */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
-                    {/* 1. Vessel Registered */}
+                    {/* 1. Vessel / Venue */}
                     <div className="bg-[#211f1d]/90 border border-[#36332f] p-5 space-y-1.5">
                         <span className="block text-[9.5px] font-mono tracking-[0.22em] uppercase text-[#9e998e]">
-                            VESSEL REGISTERED
+                            {isDining ? 'GASTRONOMIC VENUE' : 'VESSEL REGISTERED'}
                         </span>
                         <p className="font-serif text-xl text-[#fcf9f4] font-normal">
                             {data.vesselRegistered.title}
@@ -86,10 +93,10 @@ export function ExperienceConfirmationHero({ data }: ExperienceConfirmationHeroP
                         </p>
                     </div>
 
-                    {/* 2. Departure Tide */}
+                    {/* 2. Departure Tide / Seating Service */}
                     <div className="bg-[#211f1d]/90 border border-[#36332f] p-5 space-y-1.5">
                         <span className="block text-[9.5px] font-mono tracking-[0.22em] uppercase text-[#9e998e]">
-                            DEPARTURE TIDE
+                            {isDining ? 'SEATING SERVICE' : 'DEPARTURE TIDE'}
                         </span>
                         <p className="font-serif text-xl text-[#fcf9f4] font-normal">
                             {data.departureTide.time}
@@ -99,10 +106,10 @@ export function ExperienceConfirmationHero({ data }: ExperienceConfirmationHeroP
                         </p>
                     </div>
 
-                    {/* 3. Embarkation */}
+                    {/* 3. Embarkation / Table Placement */}
                     <div className="bg-[#211f1d]/90 border border-[#36332f] p-5 space-y-1.5">
                         <span className="block text-[9.5px] font-mono tracking-[0.22em] uppercase text-[#9e998e]">
-                            EMBARKATION
+                            {isDining ? 'TABLE PLACEMENT' : 'EMBARKATION'}
                         </span>
                         <p className="font-serif text-xl text-[#fcf9f4] font-normal">
                             {data.embarkation.location}
@@ -112,10 +119,10 @@ export function ExperienceConfirmationHero({ data }: ExperienceConfirmationHeroP
                         </p>
                     </div>
 
-                    {/* 4. Sovereign Folio */}
+                    {/* 4. Sovereign Folio / Direct Settlement */}
                     <div className="bg-[#211f1d]/90 border border-[#36332f] p-5 space-y-1.5">
                         <span className="block text-[9.5px] font-mono tracking-[0.22em] uppercase text-[#9e998e]">
-                            SOVEREIGN FOLIO
+                            {isLinkedFolio ? 'SOVEREIGN FOLIO' : 'DIRECT SETTLEMENT'}
                         </span>
                         <p className="font-serif text-xl text-[#fcf9f4] font-normal">
                             {data.sovereignFolio.suiteLabel}

@@ -4,6 +4,7 @@ import { prisma } from '@/lib/config/prisma';
 import { getAuthenticatedUser } from '@/lib/hotel/actions/auth';
 import { ExperienceCheckoutPage } from '@/components/pages/hotel/ExperienceCheckoutPage';
 import type { ActiveStayFolioInfo } from '@/components/hotel/experiences/checkout/ExperienceCheckoutHeader';
+import { getCurrencySymbol } from '@/lib/data/currencyCatalog';
 
 interface ExperienceCheckoutRouteProps {
     searchParams: Promise<{
@@ -35,10 +36,7 @@ export default async function ExperienceCheckoutRoute({
     if (venueSlug) {
         diningRecord = await prisma.diningVenue.findFirst({
             where: {
-                OR: [
-                    { id: venueSlug },
-                    { sanctuary: { slug: sanctuarySlug } },
-                ],
+                slug: venueSlug,
             },
             include: {
                 sanctuary: true,
@@ -222,9 +220,17 @@ export default async function ExperienceCheckoutRoute({
         mediaObj.heroImage ||
         mediaObj.imageUrl ||
         mediaObj.cardImage ||
-        (isDining ? '/images/positano-cliffside.jpg' : 'https://images.unsplash.com/photo-1544551763-46a013bb70d5?auto=format&fit=crop&w=1200&q=80');
+        (isDining
+            ? '/images/positano-cliffside.jpg'
+            : 'https://images.unsplash.com/photo-1544551763-46a013bb70d5?auto=format&fit=crop&w=1200&q=80');
 
-    const durationHours = isDining ? 2 : Math.max(1, Math.round((experienceRecord?.durationMinutes || 240) / 60));
+    const durationHours = isDining
+        ? 2
+        : Math.max(1, Math.round((experienceRecord?.durationMinutes || 240) / 60));
+
+    const maxPartySize = isDining
+        ? diningRecord.maxPartySize
+        : experienceRecord?.maxPartySize;
 
     return (
         <ExperienceCheckoutPage
@@ -251,7 +257,9 @@ export default async function ExperienceCheckoutRoute({
                 category: isDining
                     ? `${activeItem.cuisineType.toUpperCase()} • MICHELIN DINING`
                     : activeItem.category || 'FLAGSHIP MARITIME CHARTER',
-                priceFrom: isDining ? 0 : Number(activeItem.pricePerPerson) || 1850,
+                priceFrom: isDining
+                    ? diningRecord.tastingMenuPrice || 0
+                    : experienceRecord?.pricePerPerson || 0,
                 imageUrl: heroImage,
                 durationLabel: `${durationHours} HOURS`,
                 vesselBerth: isDining
@@ -260,7 +268,8 @@ export default async function ExperienceCheckoutRoute({
                 commanderName: isDining
                     ? 'Head Sommelier Roberto Donati'
                     : 'Capitano Lorenzo Esposito',
-                currency: activeItem.currency || 'EUR',
+                currency: getCurrencySymbol(activeItem.currency || 'EUR'),
+                maxPartySize,
             }}
             activeStay={activeStay}
             departureSlots={departureSlots}
@@ -277,4 +286,3 @@ export default async function ExperienceCheckoutRoute({
         />
     );
 }
-

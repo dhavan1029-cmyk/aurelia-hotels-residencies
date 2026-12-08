@@ -289,7 +289,7 @@ export function mapDiningVenueToViewModel(
 
     return {
         id: venue.id,
-        slug: media.slug || venue.id,
+        slug: venue.slug,
         badgeLabel: media.badgeLabel || (venue.michelinStars ? `${venue.michelinStars === 3 ? 'THREE' : venue.michelinStars === 2 ? 'TWO' : 'ONE'} MICHELIN STAR${venue.michelinStars > 1 ? 'S' : ''}` : undefined),
         michelinStars: venue.michelinStars || undefined,
         subBadgeLabel: media.subBadgeLabel || undefined,

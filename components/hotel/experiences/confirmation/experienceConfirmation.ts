@@ -1,9 +1,14 @@
+export type ConfirmationBookingType = 'EXPERIENCE' | 'DINING_RESERVATION';
+export type ConfirmationSettlementMode = 'LINKED_FOLIO' | 'STANDALONE';
+
 export interface ExperienceConfirmationHeroData {
-    referenceCode: string; // e.g. "EXP-2026-8829"
-    statusBadge: string; // e.g. "ATTESTED • PRIVATE CHARTER CONFIRMED"
-    verificationLabel: string; // e.g. "Residence Ledger Inscription Verified"
-    eyebrow: string; // e.g. "OFFICIAL MARITIME RATIFICATION & BOARDING PASS"
-    headline: string; // e.g. "Expedition Inscribed & Confirmed"
+    bookingType: ConfirmationBookingType;
+    settlementMode: ConfirmationSettlementMode;
+    referenceCode: string; // e.g. "EXP-2026-8829" or "DIN-2026-4021"
+    statusBadge: string;
+    verificationLabel: string;
+    eyebrow: string;
+    headline: string;
     summaryText: string;
     heroImageUrl: string;
     vesselRegistered: {
@@ -25,7 +30,9 @@ export interface ExperienceConfirmationHeroData {
 }
 
 export interface NauticalBoardingPassData {
-    formCode: string; // e.g. "FORM NAV-26B"
+    bookingType: ConfirmationBookingType;
+    settlementMode: ConfirmationSettlementMode;
+    formCode: string; // e.g. "FORM NAV-26B" or "FORM GAS-402"
     patronName: string;
     patronResidence: string;
     charterTierLabel: string;
@@ -58,6 +65,7 @@ export interface NauticalBoardingPassData {
 }
 
 export interface HarborLogisticsData {
+    bookingType: ConfirmationBookingType;
     captain: {
         name: string;
         title: string;
@@ -78,7 +86,7 @@ export interface HarborLogisticsData {
             description: string;
         }>;
     };
-    swellTelemetry: {
+    swellTelemetry?: {
         statusBadge: string;
         waveSwell: string;
         waveNote: string;

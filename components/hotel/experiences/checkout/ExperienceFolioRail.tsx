@@ -184,8 +184,16 @@ export function ExperienceFolioRail({
                                     : `Charter Base Tariff (${guestsCount} ${guestsCount === 1 ? 'Guest' : 'Guests'})`}
                             </span>
                             <span className="font-semibold">
-                                {currencySymbol}
-                                {basePrice.toFixed(2)}
+                                {isDining && basePrice === 0 ? (
+                                    <span className="text-[10px] font-mono tracking-[0.16em] text-[#8e763b] uppercase">
+                                        À LA CARTE
+                                    </span>
+                                ) : (
+                                    <>
+                                        {currencySymbol}
+                                        {basePrice.toFixed(2)}
+                                    </>
+                                )}
                             </span>
                         </div>
 

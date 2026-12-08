@@ -176,9 +176,9 @@ export function PassActionsAndWallet({
     }
 
     return (
-        <div className="flex flex-col items-stretch sm:items-end gap-2.5 w-full">
+        <div className="flex flex-col items-stretch sm:items-end gap-2.5">
             {/* Action Buttons Cluster */}
-            <div className="flex flex-wrap sm:flex-nowrap items-center justify-end gap-2 w-full">
+            <div className="flex flex-wrap items-center justify-center gap-2">
                 {/* 1. Add to Apple Wallet */}
                 <button
                     type="button"

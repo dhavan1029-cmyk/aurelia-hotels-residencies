@@ -112,12 +112,14 @@ export async function bookExperienceAction(
         // 2. Telephony validation
         const phoneValidation = validatePhoneNumberStrict(
             payload.directPhoneNumber,
-            payload.directPhoneIso 
+            payload.directPhoneIso
         );
         if (!phoneValidation.isValid) {
             return {
                 success: false,
-                message: phoneValidation.errorMessage || 'Please provide a valid direct contact telephone number.',
+                message:
+                    phoneValidation.errorMessage ||
+                    'Please provide a valid direct contact telephone number.',
                 errorField: 'directPhoneNumber',
             };
         }
@@ -132,22 +134,19 @@ export async function bookExperienceAction(
             };
         }
 
-        // 4. Smart Identity & Sovereign Tier Resolution:
-        //    Case A: Active session via cookie.
-        //    Case B: Registered patron who hasn't logged in (matched by email).
-        //    Case C: Unregistered guest (userId remains null).
+        // 4. Smart Identity & Sovereign Tier Resolution
         let user = await getAuthenticatedUser();
 
         if (!user && patronEmail) {
             user = await prisma.user.findUnique({
                 where: { email: patronEmail },
-                include: { 
-                    profile: true ,
+                include: {
+                    profile: true,
                     primaryMajordomo: true,
                     bookings: {
                         where: {
                             status: {
-                                in: ["CONFIRMED", "CHECKED_IN", "GUARANTEED"],
+                                in: ['CONFIRMED', 'CHECKED_IN', 'GUARANTEED'],
                             },
                         },
                         include: {
@@ -158,18 +157,19 @@ export async function bookExperienceAction(
                             folio: true,
                         },
                         orderBy: {
-                            checkInDate: "asc"
-                        }
-                    }
+                            checkInDate: 'asc',
+                        },
+                    },
                 },
-            })
+            });
         }
 
         const discountPercent = calculateTierDiscountPercent(user?.sovereignTier);
         const resolvedUserId = user ? user.id : null;
 
         // 5. Target Entity Resolution (Dining Venue vs. Experience)
-        const isDining = payload.bookingType === 'DINING_RESERVATION' || Boolean(payload.diningVenueId);
+        const isDining =
+            payload.bookingType === 'DINING_RESERVATION' || Boolean(payload.diningVenueId);
 
         let experienceRecord: any = null;
         let diningRecord: any = null;
@@ -186,6 +186,7 @@ export async function bookExperienceAction(
                 where: {
                     OR: [
                         { id: payload.diningVenueId },
+                        { slug: payload.diningVenueId },
                         { sanctuary: { slug: payload.sanctuarySlug } },
                     ],
                 },
@@ -201,13 +202,22 @@ export async function bookExperienceAction(
                 };
             }
 
+            const maxCovers = diningRecord.maxPartySize ?? 6;
+            if (payload.guestsCount < 1 || payload.guestsCount > maxCovers) {
+                return {
+                    success: false,
+                    message: `Table reservations at ${diningRecord.name} are limited to ${maxCovers} covers. For larger private salon gatherings, please contact the Maître D’.`,
+                    errorField: 'guestsCount',
+                };
+            }
+
             sanctuaryId = diningRecord.sanctuaryId;
             sanctuaryCode = diningRecord.sanctuary.code || 'POS';
-            itemCurrency = diningRecord.sanctuary.currency || payload.currency || 'EUR';
+            itemCurrency =
+                diningRecord.currency || diningRecord.sanctuary.currency || payload.currency || 'EUR';
             itemTitle = diningRecord.name;
             itemDescription = `Table Reservation: ${diningRecord.cuisineType} (${diningRecord.dressCode}). Seating: ${payload.tableSeatingPreference || 'Sanctuary Preferred'}. Nuances: ${payload.gastronomicDirectives || 'None specified'}`;
-            // Dining table reservations carry standard table holding reservation (€0 deposit)
-            baseUnitPrice = 0;
+            baseUnitPrice = Number(diningRecord.tastingMenuPrice) || 0;
             durationMinutes = 90;
         } else {
             experienceRecord = await prisma.experience.findFirst({
@@ -226,6 +236,15 @@ export async function bookExperienceAction(
                 return {
                     success: false,
                     message: 'Requested encounter or charter could not be located in the sanctuary registry.',
+                };
+            }
+
+            const maxParticipants = experienceRecord.maxParticipants ?? 6;
+            if (payload.guestsCount < 1 || payload.guestsCount > maxParticipants) {
+                return {
+                    success: false,
+                    message: `Party size for ${experienceRecord.title} is capped at ${maxParticipants} guests.`,
+                    errorField: 'guestsCount',
                 };
             }
 
@@ -254,7 +273,6 @@ export async function bookExperienceAction(
 
         // 7. Stay Folio Inscription Mode vs. Standalone Reservation
         if (payload.settlementMode === 'INSCRIBE_ROOM_FOLIO') {
-            // Find active stay booking for current user or guest email
             const activeStay = await prisma.booking.findFirst({
                 where: {
                     OR: [
@@ -278,9 +296,7 @@ export async function bookExperienceAction(
                 };
             }
 
-            // Inscribe line items into active stay booking within atomic transaction
             await prisma.$transaction(async function (tx) {
-                // 1. Create primary line item (Experience or Dining)
                 await tx.bookingLineItem.create({
                     data: {
                         bookingId: activeStay.id,
@@ -298,7 +314,6 @@ export async function bookExperienceAction(
                     },
                 });
 
-                // 2. Create provision line items if selected
                 for (const prov of payload.selectedProvisions) {
                     await tx.bookingLineItem.create({
                         data: {
@@ -316,7 +331,6 @@ export async function bookExperienceAction(
                     });
                 }
 
-                // 3. Update existing Stay Booking ledger totals
                 await tx.booking.update({
                     where: { id: activeStay.id },
                     data: {
@@ -326,7 +340,6 @@ export async function bookExperienceAction(
                     },
                 });
 
-                // 4. Update or append to existing PaymentFolio ledger
                 if (activeStay.folio) {
                     const existingPayments = Array.isArray(activeStay.folio.payments)
                         ? (activeStay.folio.payments as any[])
@@ -371,7 +384,6 @@ export async function bookExperienceAction(
             const bookingRef = generateNauticalReference(sanctuaryCode, referencePrefix);
             const { firstName, lastName } = parseName(payload.leadPatronName);
 
-            // Locate default accommodation category for sanctuary to satisfy Booking foreign key constraint
             let defaultAccommodation = await prisma.accommodationCategory.findFirst({
                 where: { sanctuaryId },
             });
@@ -390,11 +402,10 @@ export async function bookExperienceAction(
             const standaloneBooking = await prisma.$transaction(async function (tx) {
                 const checkDate = scheduledExecutionDate;
 
-                // Create standalone booking record strictly matching Booking model
                 const newBooking = await tx.booking.create({
                     data: {
                         bookingReference: bookingRef,
-                        userId: resolvedUserId, // Automatically set if logged in OR found by email!
+                        userId: resolvedUserId,
                         sanctuaryId: sanctuaryId!,
                         accommodationId: defaultAccommodation.id,
                         checkInDate: checkDate,
@@ -417,13 +428,13 @@ export async function bookExperienceAction(
                         guestEmail: patronEmail,
                         guestPhone: phoneValidation.e164Formatted || payload.directPhoneNumber,
                         guestCountryIso: payload.directPhoneCountryCode.replace('+', '') || 'IT',
-                        dietaryAndCellarNuances: payload.gastronomicDirectives || payload.tableSeatingPreference || null,
+                        dietaryAndCellarNuances:
+                            payload.gastronomicDirectives || payload.tableSeatingPreference || null,
                         sovereignDiscountTotal: courtesyDiscountTotal,
                         qrCodeData: `AURELIA://${referencePrefix}/${bookingRef}/${firstName}-${lastName}`.toUpperCase(),
                     },
                 });
 
-                // Create primary BookingLineItem record matching schema
                 await tx.bookingLineItem.create({
                     data: {
                         bookingId: newBooking.id,
@@ -441,7 +452,6 @@ export async function bookExperienceAction(
                     },
                 });
 
-                // Create provision line items if selected
                 for (const prov of payload.selectedProvisions) {
                     await tx.bookingLineItem.create({
                         data: {
@@ -459,7 +469,6 @@ export async function bookExperienceAction(
                     });
                 }
 
-                // Inscribe standalone PaymentFolio matching PaymentFolio model
                 await tx.paymentFolio.create({
                     data: {
                         bookingId: newBooking.id,
@@ -500,9 +509,11 @@ export async function bookExperienceAction(
         console.error('Failed to ratify experience checkout:', error);
         return {
             success: false,
-            message: error?.message || 'An institutional error occurred during ledger ratifying. Concierge Desk alerted.',
+            message:
+                error?.message ||
+                'An institutional error occurred during ledger ratifying. Concierge Desk alerted.',
         };
     }
 }
 
-export default bookExperienceAction
+export default bookExperienceAction;
