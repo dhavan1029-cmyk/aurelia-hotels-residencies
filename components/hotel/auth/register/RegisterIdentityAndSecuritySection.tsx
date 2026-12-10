@@ -2,14 +2,14 @@
 
 import React, { useState } from 'react';
 import SovereignPhoneInput from '../SovereignPhoneInput';
-import { CountryIso2 } from '@/lib/data/phoneValidator';
-// import { SovereignPhoneInput } from './SovereignPhoneInput';
+import { CountryIso2, STRICT_COUNTRY_LIST } from '@/lib/data/phoneValidator';
 
 export interface RegisterIdentityValues {
     honorific: string;
     firstName: string;
     lastName: string;
     email: string;
+    nationality: CountryIso2;
     phoneCountryCode: string;
     phoneNumber: string;
     selectedCountryIso: CountryIso2;
@@ -23,6 +23,7 @@ export const DEFAULT_IDENTITY_VALUES: RegisterIdentityValues = {
     firstName: '',
     lastName: '',
     email: '',
+    nationality: 'GB',
     phoneCountryCode: '+44',
     phoneNumber: '',
     selectedCountryIso: 'GB',
@@ -190,8 +191,31 @@ export function RegisterIdentityAndSecuritySection({
                         </div>
                     </div>
 
-                    {/* Direct Mobile Contact with Integrated SovereignPhoneInput (6 cols) */}
-                    <div className="sm:col-span-6">
+                    {/* Nationality / Citizenship (6 cols) */}
+                    <div className="sm:col-span-6 space-y-1.5">
+                        <label className="block text-[10px] font-mono font-semibold uppercase tracking-[0.16em] text-[#6d6961]">
+                            NATIONALITY / RESIDENCE *
+                        </label>
+                        <select
+                            name="nationality"
+                            value={values.nationality}
+                            onChange={function (e) {
+                                handleFieldChange('nationality', e.target.value as CountryIso2);
+                            }}
+                            className="w-full px-3.5 py-3 bg-white border border-[#ded9ce] text-xs font-sans text-[#1f1e1d] outline-none focus:border-[#8e763b] shadow-2xs cursor-pointer"
+                        >
+                            {STRICT_COUNTRY_LIST.map(function (country) {
+                                return (
+                                    <option key={country.iso} value={country.iso}>
+                                        {country.name} ({country.iso})
+                                    </option>
+                                );
+                            })}
+                        </select>
+                    </div>
+
+                    {/* Direct Mobile Contact with Integrated SovereignPhoneInput (12 cols) */}
+                    <div className="sm:col-span-12">
                         <SovereignPhoneInput
                             selectedIso={values.selectedCountryIso}
                             value={values.phoneNumber}
@@ -211,7 +235,7 @@ export function RegisterIdentityAndSecuritySection({
                                     onChange(next);
                                 }
                             }}
-                            className='font-mono'
+                            className="font-mono"
                         />
                     </div>
                 </div>

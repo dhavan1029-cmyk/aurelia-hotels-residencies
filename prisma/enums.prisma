@@ -284,3 +284,9 @@ enum CurrencyCode {
     ARS
     MAD
 }
+
+enum BookingType {
+    ACCOMMODATION
+    EXPERIENCE
+    DINING_RESERVATION
+}

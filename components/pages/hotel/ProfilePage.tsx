@@ -23,7 +23,10 @@ import {
     ProfileLogisticsData,
     profileLogisticsDefaultData,
 } from '@/components/hotel/profile/ProfileLogisticsRail';
-import { ProfileExtendedTabsViewModel } from '@/lib/hotel/mappers/profileDossierMapper';
+import {
+    ProfileExtendedTabsViewModel,
+    UpcomingBookingType,
+} from '@/lib/hotel/mappers/profileDossierMapper';
 
 export interface ProfilePageProps {
     dossierData: PatronDossierInfo;
@@ -32,6 +35,48 @@ export interface ProfilePageProps {
     logisticsData: ProfileLogisticsData;
     extendedTabsData: ProfileExtendedTabsViewModel;
     className?: string;
+}
+
+function getBookingTypeMeta(bookingType?: UpcomingBookingType) {
+    switch (bookingType) {
+        case 'EXPERIENCE':
+            return {
+                badgeLabel: 'CURATED EXPERIENCE',
+                badgeClass: 'bg-[#f6f2ea] border-[#8e763b]/50 text-[#8e763b]',
+                col1Label: 'EXPEDITION SCHEDULE',
+                col1Sub: 'Private Charter & Timing',
+                col2Label: 'EMBARKATION & ACCESS',
+                col2Sub: 'Marina & Slipway Clearance',
+                col3Label: 'SKIPPER / CONCIERGE',
+                ctaHrefPrefix: '/experiences/confirmation',
+                ctaLabel: 'VIEW NAUTICAL & EXPEDITION PASS',
+            };
+        case 'DINING_RESERVATION':
+            return {
+                badgeLabel: 'GASTRONOMIC TABLE',
+                badgeClass: 'bg-[#1f1e1d] border-[#1f1e1d] text-[#bfa76f]',
+                col1Label: 'SEATING & PROTOCOL',
+                col1Sub: 'Tasting Menu & Cellar Pairing',
+                col2Label: 'TABLE & DRESS CODE',
+                col2Sub: 'Sommelier & Terrace Seating',
+                col3Label: "MAÎTRE D' / SOMMELIER",
+                ctaHrefPrefix: '/experiences/confirmation',
+                ctaLabel: 'VIEW GASTRONOMIC TABLE PASS',
+            };
+        case 'ACCOMMODATION':
+        default:
+            return {
+                badgeLabel: 'SUITE RESIDENCE',
+                badgeClass: 'bg-white border-[#ded9ce] text-[#1f1e1d]',
+                col1Label: 'CHAUFFEUR & TRANSFER',
+                col1Sub: 'Naples Marina & Heliport Rendezvous',
+                col2Label: 'SANCTUARY ACCESS',
+                col2Sub: 'Hardware & Sea-Gate Slipway Clearance',
+                col3Label: 'ATTENDING HOST',
+                ctaHrefPrefix: '/confirmation',
+                ctaLabel: 'VIEW MASTER DIGITAL ITINERARY PASS',
+            };
+    }
 }
 
 export function ProfilePage({
@@ -170,8 +215,6 @@ export function ProfilePage({
         );
     }
 
-	// console.log(allUpcomingStays)
-
     return (
         <main
             className={`min-h-screen w-full bg-[#fcf9f4] text-[#1f1e1d] flex flex-col font-sans selection:bg-[#8e763b]/20 selection:text-[#1f1e1d] ${className}`}
@@ -248,7 +291,7 @@ export function ProfilePage({
                 )}
 
                 {/* ============================================================= */}
-                {/* TAB 2: UPCOMING STAYS & ITINERARIES VIEW (MULTI-STAY)         */}
+                {/* TAB 2: UPCOMING STAYS & ITINERARIES VIEW (MULTI-TYPE)         */}
                 {/* ============================================================= */}
                 {activeTab === 'upcoming-stays' && (
                     <section className="bg-white border border-[#ded9ce] p-6 sm:p-10 lg:p-12 shadow-sm space-y-8">
@@ -257,10 +300,13 @@ export function ProfilePage({
                                 <div className="border-b border-[#eeeae2] pb-5 flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
                                     <div>
                                         <span className="text-[10px] font-mono uppercase tracking-[0.22em] text-[#8e763b] font-semibold block">
-                                            ACTIVE SANCTUARY CONFIRMATION • {allUpcomingStays.length} {allUpcomingStays.length === 1 ? 'UPCOMING STAY' : 'UPCOMING STAYS'}
+                                            ACTIVE SANCTUARY CONFIRMATION • {allUpcomingStays.length}{' '}
+                                            {allUpcomingStays.length === 1
+                                                ? 'UPCOMING RESERVATION'
+                                                : 'UPCOMING RESERVATIONS'}
                                         </span>
                                         <h2 className="font-serif text-2xl sm:text-3xl font-normal text-[#1f1e1d] mt-1.5 tracking-tight">
-                                            Upcoming Sanctuaries &amp; Itineraries
+                                            Upcoming Sanctuaries, Experiences &amp; Dining
                                         </h2>
                                     </div>
                                     <span className="text-xs text-[#78756d] font-sans font-light">
@@ -270,56 +316,72 @@ export function ProfilePage({
 
                                 <div className="space-y-8">
                                     {allUpcomingStays.map(function (stay, index) {
+                                        const typeMeta = getBookingTypeMeta(stay.bookingType);
+                                        const itineraryHref =
+                                            stay.itineraryHref ||
+                                            `${typeMeta.ctaHrefPrefix}?bookingRef=${encodeURIComponent(stay.bookingReference)}`;
+
                                         return (
                                             <article
                                                 key={stay.bookingReference}
                                                 className={`space-y-6 ${index > 0 ? 'pt-8 border-t border-[#eeeae2]' : ''}`}
                                             >
-                                                <div>
-                                                    <div className="flex items-center gap-2">
-                                                        <span className="w-4 h-4 bg-[#1f1e1d] text-white flex items-center justify-center font-mono text-[9px] font-medium shrink-0">
-                                                            {String(index + 1).padStart(2, '0')}
-                                                        </span>
-                                                        <span className="text-[10px] font-mono uppercase tracking-widest text-[#8e763b] font-medium">
-                                                            FOLIO #{stay.bookingReference} • {stay.enclaveLocation}
-                                                        </span>
+                                                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                                                    <div>
+                                                        <div className="flex items-center gap-2">
+                                                            <span className="w-4 h-4 bg-[#1f1e1d] text-white flex items-center justify-center font-mono text-[9px] font-medium shrink-0">
+                                                                {String(index + 1).padStart(2, '0')}
+                                                            </span>
+                                                            <span className="text-[10px] font-mono uppercase tracking-widest text-[#8e763b] font-medium">
+                                                                FOLIO #{stay.bookingReference} • {stay.enclaveLocation}
+                                                            </span>
+                                                        </div>
+                                                        <h3 className="font-serif text-2xl font-normal text-[#1f1e1d] mt-1.5 tracking-tight">
+                                                            {stay.sanctuaryName}
+                                                        </h3>
+                                                        <p className="text-xs text-[#78756d] font-sans font-light mt-0.5">
+                                                            {stay.suiteTitle}{' '}
+                                                            {stay.unitCode ? `(${stay.unitCode})` : ''} •{' '}
+                                                            {stay.dateRangeDisplay}{' '}
+                                                            {stay.nightsCountDisplay ? `(${stay.nightsCountDisplay})` : ''}
+                                                        </p>
                                                     </div>
-                                                    <h3 className="font-serif text-2xl font-normal text-[#1f1e1d] mt-1 tracking-tight">
-                                                        {stay.sanctuaryName}
-                                                    </h3>
-                                                    <p className="text-xs text-[#78756d] font-sans font-light mt-0.5">
-                                                        {stay.suiteTitle} {stay.unitCode ? `(${stay.unitCode})` : ''} • {stay.dateRangeDisplay} ({stay.nightsCountDisplay})
-                                                    </p>
+
+                                                    <span
+                                                        className={`px-3 py-1 border text-[9px] font-mono uppercase tracking-[0.2em] font-semibold self-start shrink-0 ${typeMeta.badgeClass}`}
+                                                    >
+                                                        {typeMeta.badgeLabel}
+                                                    </span>
                                                 </div>
 
                                                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs font-sans">
                                                     <div className="p-4 bg-[#fcf9f4] border border-[#ded9ce] space-y-1 shadow-2xs">
                                                         <span className="text-[9px] font-mono uppercase tracking-wider text-[#8e763b] block font-semibold">
-                                                            CHAUFFEUR &amp; TRANSFER
+                                                            {typeMeta.col1Label}
                                                         </span>
                                                         <span className="font-serif text-sm font-semibold text-[#1f1e1d] block">
                                                             {stay.chauffeurProtocol}
                                                         </span>
                                                         <p className="text-[11px] text-[#6d6961] font-light">
-                                                            Naples Marina &amp; Heliport Rendezvous
+                                                            {typeMeta.col1Sub}
                                                         </p>
                                                     </div>
 
                                                     <div className="p-4 bg-[#fcf9f4] border border-[#ded9ce] space-y-1 shadow-2xs">
                                                         <span className="text-[9px] font-mono uppercase tracking-wider text-[#8e763b] block font-semibold">
-                                                            SANCTUARY ACCESS
+                                                            {typeMeta.col2Label}
                                                         </span>
                                                         <span className="font-serif text-sm font-semibold text-[#1f1e1d] block">
                                                             {stay.sanctuaryAccessMethod}
                                                         </span>
                                                         <p className="text-[11px] text-[#6d6961] font-light">
-                                                            Hardware &amp; Sea-Gate Slipway Clearance
+                                                            {typeMeta.col2Sub}
                                                         </p>
                                                     </div>
 
                                                     <div className="p-4 bg-[#fcf9f4] border border-[#ded9ce] space-y-1 shadow-2xs">
                                                         <span className="text-[9px] font-mono uppercase tracking-wider text-[#8e763b] block font-semibold">
-                                                            ATTENDING HOST
+                                                            {typeMeta.col3Label}
                                                         </span>
                                                         <span className="font-serif text-sm font-semibold text-[#1f1e1d] block">
                                                             {stay.attendingHostName}
@@ -332,10 +394,10 @@ export function ProfilePage({
 
                                                 <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                                                     <Link
-                                                        href={`/confirmation?bookingRef=${encodeURIComponent(stay.bookingReference)}`}
+                                                        href={itineraryHref}
                                                         className="inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-[#1f1e1d] hover:bg-[#343230] text-white font-sans text-xs font-semibold uppercase tracking-[0.2em] transition-all shadow-md active:translate-y-0.5"
                                                     >
-                                                        <span>VIEW MASTER DIGITAL ITINERARY PASS</span>
+                                                        <span>{typeMeta.ctaLabel}</span>
                                                         <span>→</span>
                                                     </Link>
 
@@ -623,4 +685,3 @@ export function ProfilePage({
         </main>
     );
 }
-

@@ -366,6 +366,7 @@ export async function confirmReservationAction(
             const newBooking = await tx.booking.create({
                 data: {
                     bookingReference,
+                    bookingType: 'ACCOMMODATION',
 
                     // 1. Explicit User Relation Connection:
                     user: {

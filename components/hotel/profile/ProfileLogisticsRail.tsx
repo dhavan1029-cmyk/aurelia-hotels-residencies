@@ -22,6 +22,7 @@ export interface NextSanctuaryReservation {
 	nightsCount: number;
 	logistics: LogisticsDetailItem[];
 	itineraryHref: string;
+	contextTag?: 'IN-STAY' | "STANDALONE";
 }
 
 export interface RegisteredCompanion {
@@ -130,8 +131,18 @@ export const profileLogisticsDefaultData: ProfileLogisticsData = {
 	],
 };
 
+export interface ProfileLogisticsData {
+    nextSanctuary: NextSanctuaryReservation | null;
+    nextExperience?: NextSanctuaryReservation | null;
+    nextDining?: NextSanctuaryReservation | null;
+    companions: RegisteredCompanion[];
+    archiveItems: HistoricalStayArchiveItem[];
+}
+
 export interface NextSanctuaryCardProps {
     nextSanctuary?: NextSanctuaryReservation | null;
+    nextExperience?: NextSanctuaryReservation | null;
+    nextDining?: NextSanctuaryReservation | null;
     majordomoName?: string;
     majordomoPhone?: string;
     renderLogisticsIcon?: (type: LogisticsDetailItem['iconType']) => React.ReactNode;
@@ -139,44 +150,41 @@ export interface NextSanctuaryCardProps {
 
 export function NextSanctuaryCard({
     nextSanctuary,
+    nextExperience,
+    nextDining,
     majordomoName = 'Matteo Bellini',
     majordomoPhone = '+39 089 875 111',
-    renderLogisticsIcon = () => '✦',
+    renderLogisticsIcon = function () {
+        return '✦';
+    },
 }: NextSanctuaryCardProps) {
-    // =========================================================================
-    // CASE A: INACTIVE / NO UPCOMING RESERVATION STATE
-    // =========================================================================
-    if (!nextSanctuary) {
+    const hasAnyUpcoming = Boolean(nextSanctuary || nextExperience || nextDining);
+
+    if (!hasAnyUpcoming) {
         return (
             <article className="bg-white border border-[#e8e4dc] p-6 sm:p-7 shadow-[0_4px_24px_rgba(31,30,29,0.03)] space-y-5 select-none">
-                {/* Status Bar */}
                 <div className="flex items-center justify-between pb-3 border-b border-[#eeeae2]">
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#f6f2ea] border border-[#ded9ce] text-[9px] font-mono uppercase tracking-[0.18em] text-[#78756d]">
                         <span className="w-1.5 h-1.5 rounded-full bg-[#8e763b]" />
                         <span>HORIZON OPEN • NO ACTIVE DOCKET</span>
                     </span>
-
                     <span className="text-[10px] font-mono text-[#8e8a82] uppercase">
                         PERPETUAL CLEARANCE
                     </span>
                 </div>
 
-                {/* Monograph Narrative */}
                 <div className="space-y-1.5">
                     <span className="text-[10px] font-sans font-semibold uppercase tracking-[0.2em] text-[#8e763b] block">
                         AURELIA GLOBAL SANCTUARIES
                     </span>
-
                     <h3 className="font-serif text-xl sm:text-2xl font-normal text-[#1f1e1d] tracking-tight">
                         Awaiting Your Next Horizon
                     </h3>
-
                     <p className="text-xs text-[#55524b] font-sans font-light leading-relaxed pt-1">
                         Your sovereign patron docket is currently clear. Your pre-calibrated olfactory formulations, bespoke pillow ergonomics, and cellar allocations stand ready for immediate deployment upon your next reservation.
                     </p>
                 </div>
 
-                {/* Concierge Liaison Notice Card */}
                 <div className="p-3.5 bg-white border border-[#ded9ce] shadow-2xs space-y-1.5">
                     <div className="flex items-center justify-between">
                         <span className="text-[8.5px] font-mono uppercase tracking-[0.18em] text-[#8e763b] font-semibold">
@@ -186,11 +194,9 @@ export function NextSanctuaryCard({
                             STANDING BY
                         </span>
                     </div>
-
                     <p className="text-[11px] font-sans text-[#4d4a44] font-light leading-snug">
                         Contact Senior Majordomo {majordomoName} for unlisted oceanfront suites, helipad flight plans, or vintage yacht charters.
                     </p>
-
                     <div className="pt-1">
                         <a
                             href={`tel:${majordomoPhone.replace(/\s+/g, '')}`}
@@ -201,7 +207,6 @@ export function NextSanctuaryCard({
                     </div>
                 </div>
 
-                {/* Primary Action: Direct Enclave Reservation */}
                 <div className="pt-2">
                     <Link
                         href="/accommodations"
@@ -215,86 +220,148 @@ export function NextSanctuaryCard({
         );
     }
 
-    // =========================================================================
-    // CASE B: ACTIVE UPCOMING SANCTUARY RESERVATION STATE
-    // =========================================================================
     return (
-        <article className="bg-white border border-[#e8e4dc] p-6 sm:p-7 shadow-[0_4px_24px_rgba(31,30,29,0.03)] space-y-5">
-            <div className="flex items-center justify-between pb-3 border-b border-[#eeeae2]">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#f6f2ea] border border-[#ded9ce] text-[9px] font-mono uppercase tracking-[0.18em] text-[#24633b]">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                    <span>{nextSanctuary.countdownBadge}</span>
-                </span>
+        <div className="space-y-4">
+            {nextSanctuary && (
+                <article className="bg-white border border-[#e8e4dc] p-6 sm:p-7 shadow-[0_4px_24px_rgba(31,30,29,0.03)] space-y-5">
+                    <div className="flex items-center justify-between pb-3 border-b border-[#eeeae2]">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#f6f2ea] border border-[#ded9ce] text-[9px] font-mono uppercase tracking-[0.18em] text-[#24633b]">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                            <span>{nextSanctuary.countdownBadge}</span>
+                        </span>
+                        <span className="text-[10px] font-mono text-[#8e8a82] uppercase">
+                            {nextSanctuary.nightsCount} NIGHTS HORIZON
+                        </span>
+                    </div>
 
-                <span className="text-[10px] font-mono text-[#8e8a82] uppercase">
-                    {nextSanctuary.nightsCount} NIGHTS HORIZON
-                </span>
-            </div>
+                    <div className="space-y-1">
+                        <span className="text-[10px] font-sans font-semibold uppercase tracking-[0.2em] text-[#8e763b] block">
+                            {nextSanctuary.enclaveLocation}
+                        </span>
+                        <h3 className="font-serif text-xl sm:text-2xl font-normal text-[#1f1e1d] tracking-tight">
+                            {nextSanctuary.sanctuaryName}
+                        </h3>
+                        <p className="text-xs text-[#55524b] font-sans font-light">
+                            {nextSanctuary.suiteName} • {nextSanctuary.roomUnit}
+                        </p>
+                        <span className="font-mono text-xs text-[#1f1e1d] font-semibold block pt-1">
+                            {nextSanctuary.dateRangeDisplay}
+                        </span>
+                    </div>
 
-            <div className="space-y-1">
-                <span className="text-[10px] font-sans font-semibold uppercase tracking-[0.2em] text-[#8e763b] block">
-                    {nextSanctuary.enclaveLocation}
-                </span>
-
-                <h3 className="font-serif text-xl sm:text-2xl font-normal text-[#1f1e1d] tracking-tight">
-                    {nextSanctuary.sanctuaryName}
-                </h3>
-
-                <p className="text-xs text-[#55524b] font-sans font-light">
-                    {nextSanctuary.suiteName} • {nextSanctuary.roomUnit}
-                </p>
-
-                <span className="font-mono text-xs text-[#1f1e1d] font-semibold block pt-1">
-                    {nextSanctuary.dateRangeDisplay}
-                </span>
-            </div>
-
-            {/* 3 Logistics Items Stack */}
-            <div className="space-y-3 pt-2">
-                {nextSanctuary.logistics.map(function (item) {
-                    return (
-                        <div
-                            key={item.id}
-                            className="p-3.5 bg-white border border-[#ded9ce] shadow-2xs space-y-1"
-                        >
-                            <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-2">
-                                    <span className="text-[#8e763b]">
-                                        {renderLogisticsIcon(item.iconType)}
-                                    </span>
-
-                                    <span className="text-[8.5px] font-mono uppercase tracking-[0.18em] text-[#8e763b] font-semibold">
-                                        {item.label}
-                                    </span>
+                    <div className="space-y-3 pt-2">
+                        {nextSanctuary.logistics.map(function (item) {
+                            return (
+                                <div
+                                    key={item.id}
+                                    className="p-3.5 bg-white border border-[#ded9ce] shadow-2xs space-y-1"
+                                >
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-[#8e763b]">
+                                                {renderLogisticsIcon(item.iconType)}
+                                            </span>
+                                            <span className="text-[8.5px] font-mono uppercase tracking-[0.18em] text-[#8e763b] font-semibold">
+                                                {item.label}
+                                            </span>
+                                        </div>
+                                        {item.statusBadge && (
+                                            <span className="text-[8px] font-mono uppercase px-2 py-0.5 bg-[#f6f2ea] text-[#24633b] font-medium border border-[#ded9ce] rounded-xs">
+                                                {item.statusBadge}
+                                            </span>
+                                        )}
+                                    </div>
+                                    <p className="text-[11px] font-sans text-[#4d4a44] font-light leading-snug pl-6">
+                                        {item.value}
+                                    </p>
                                 </div>
+                            );
+                        })}
+                    </div>
 
-                                {item.statusBadge && (
-                                    <span className="text-[8px] font-mono uppercase px-2 py-0.5 bg-[#f6f2ea] text-[#24633b] font-medium border border-[#ded9ce] rounded-xs">
-                                        {item.statusBadge}
-                                    </span>
-                                )}
-                            </div>
+                    <div className="pt-2">
+                        <Link
+                            href={nextSanctuary.itineraryHref}
+                            className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 bg-white hover:bg-[#faf8f5] border border-[#ded9ce] text-[10px] font-sans font-semibold uppercase tracking-[0.2em] text-[#1f1e1d] transition-colors shadow-2xs text-center"
+                        >
+                            <span>VIEW COMPREHENSIVE ITINERARY</span>
+                            <span>→</span>
+                        </Link>
+                    </div>
+                </article>
+            )}
 
-                            <p className="text-[11px] font-sans text-[#4d4a44] font-light leading-snug pl-6">
-                                {item.value}
-                            </p>
-                        </div>
-                    );
-                })}
-            </div>
+            {nextExperience && (
+                <article className="bg-white border border-[#e8e4dc] p-5 sm:p-6 shadow-[0_4px_24px_rgba(31,30,29,0.03)] space-y-3">
+                    <div className="flex items-center justify-between pb-2.5 border-b border-[#eeeae2]">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#f6f2ea] border border-[#8e763b]/40 text-[9px] font-mono uppercase tracking-[0.18em] text-[#8e763b] font-semibold">
+                            <span>NEXT EXPERIENCE</span>
+                        </span>
+                        <span className="text-[9px] font-mono text-[#8e8a82] uppercase">
+                            {nextExperience.countdownBadge}
+                        </span>
+                    </div>
 
-            <div className="pt-2">
-                <Link
-                    href={nextSanctuary.itineraryHref}
-                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 bg-white hover:bg-[#faf8f5] border border-[#ded9ce] text-[10px] font-sans font-semibold uppercase tracking-[0.2em] text-[#1f1e1d] transition-colors shadow-2xs text-center"
-                >
-                    <span>VIEW COMPREHENSIVE ITINERARY</span>
-                    <span>→</span>
-                </Link>
-            </div>
-        </article>
+                    <div className="space-y-1">
+                        <span className="text-[9.5px] font-sans font-semibold uppercase tracking-[0.18em] text-[#8e763b] block">
+                            {nextExperience.sanctuaryName}
+                        </span>
+                        <h4 className="font-serif text-lg font-normal text-[#1f1e1d] tracking-tight">
+                            {nextExperience.suiteName}
+                        </h4>
+                        <p className="text-[11px] text-[#55524b] font-sans font-light">
+                            {nextExperience.dateRangeDisplay}
+                            {nextExperience.roomUnit ? ` • ${nextExperience.roomUnit}` : ''}
+                        </p>
+                    </div>
+
+                    <Link
+                        href={nextExperience.itineraryHref}
+                        className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#fcf9f4] hover:bg-[#f6f2ea] border border-[#ded9ce] text-[9.5px] font-sans font-semibold uppercase tracking-[0.18em] text-[#1f1e1d] transition-colors text-center"
+                    >
+                        <span>VIEW EXPEDITION PASS</span>
+                        <span>→</span>
+                    </Link>
+                </article>
+            )}
+
+            {nextDining && (
+                <article className="bg-white border border-[#e8e4dc] p-5 sm:p-6 shadow-[0_4px_24px_rgba(31,30,29,0.03)] space-y-3">
+                    <div className="flex items-center justify-between pb-2.5 border-b border-[#eeeae2]">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#1f1e1d] text-[9px] font-mono uppercase tracking-[0.18em] text-[#bfa76f] font-semibold">
+                            <span>NEXT DINING TABLE</span>
+                        </span>
+                        <span className="text-[9px] font-mono text-[#8e8a82] uppercase">
+                            {nextDining.countdownBadge}
+                        </span>
+                    </div>
+
+                    <div className="space-y-1">
+                        <span className="text-[9.5px] font-sans font-semibold uppercase tracking-[0.18em] text-[#8e763b] block">
+                            {nextDining.sanctuaryName}
+                        </span>
+                        <h4 className="font-serif text-lg font-normal text-[#1f1e1d] tracking-tight">
+                            {nextDining.suiteName}
+                        </h4>
+                        <p className="text-[11px] text-[#55524b] font-sans font-light">
+                            {nextDining.dateRangeDisplay}
+                            {nextDining.roomUnit ? ` • ${nextDining.roomUnit}` : ''}
+                        </p>
+                    </div>
+
+                    <Link
+                        href={nextDining.itineraryHref}
+                        className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#fcf9f4] hover:bg-[#f6f2ea] border border-[#ded9ce] text-[9.5px] font-sans font-semibold uppercase tracking-[0.18em] text-[#1f1e1d] transition-colors text-center"
+                    >
+                        <span>VIEW TABLE PASS</span>
+                        <span>→</span>
+                    </Link>
+                </article>
+            )}
+        </div>
     );
 }
+
 
 export interface ProfileLogisticsRailProps {
 	data?: ProfileLogisticsData;

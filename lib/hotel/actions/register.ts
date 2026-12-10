@@ -16,8 +16,15 @@ import {
     validatePhoneNumberStrict,
     StrictValidationResult,
 } from '@/lib/data/phoneValidator';
-import { AromaBlend, MattressType, PillowType, SoakingSalts, SovereignTier, TurndownTea, UserRole } from '@/app/generated/prisma/enums';
-// import type { SovereignTier, UserRole, AromaBlend, MattressType, PillowType, TurndownTea, SoakingSalts } from '@prisma/client';
+import {
+    AromaBlend,
+    MattressType,
+    PillowType,
+    SoakingSalts,
+    SovereignTier,
+    TurndownTea,
+    UserRole,
+} from '@/app/generated/prisma/enums';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 const COOLDOWN_SECONDS = 60;
@@ -33,6 +40,7 @@ export interface InitiateRegisterPayload {
     firstName: string;
     lastName: string;
     email: string;
+    nationality?: CountryIso2 | string;
     phoneCountryCode?: string;
     phoneNumber: string;
     selectedCountryIso?: CountryIso2 | string;
@@ -76,6 +84,7 @@ export interface PendingRegistrationDraft {
     firstName: string;
     lastName: string;
     email: string;
+    nationality: CountryIso2;
     phoneNumber: string;
     phoneNationalDigits: string;
     phoneCallingCode: string;
@@ -159,6 +168,7 @@ export async function initiateRegistrationAction(
             firstName,
             lastName,
             email,
+            nationality,
             phoneNumber,
             selectedCountryIso = 'GB',
             passkey,
@@ -295,12 +305,14 @@ export async function initiateRegistrationAction(
             : 'Standard Swiss Banking Secrecy Protocol Level III';
 
         const passwordHash = hashPasskey(trimmedPasskey);
+        const resolvedNationality = (nationality || phoneValidation.countryIso) as CountryIso2;
 
         const draftMetadata: PendingRegistrationDraft = {
             honorific: honorific.trim(),
             firstName: firstName.trim(),
             lastName: lastName.trim(),
             email: normalizedEmail,
+            nationality: resolvedNationality,
             phoneNumber: completeE164Phone,
             phoneNationalDigits: cleanNationalDigits,
             phoneCallingCode: phoneValidation.callingCode,
@@ -508,12 +520,13 @@ export async function verifyRegisterOtpAction(
             sensoryDirectives.push(`Primary prospective enclaves: ${draft.selectedSanctuaryIds.join(', ')}`);
         }
 
-        // Map enum values safely
         const aromaBlendValue: AromaBlend =
             draft.selectedAromaId === 'TUSCAN_CYPRESS_CEDAR'
                 ? 'TUSCAN_CYPRESS_CEDAR'
                 : draft.selectedAromaId === 'ALPINE_JUNIPER'
                 ? 'ALPINE_JUNIPER'
+                : draft.selectedAromaId === 'UNSCENTED'
+                ? 'UNSCENTED'
                 : 'AMALFI_NEROLI_BERGAMOT';
 
         const createdUser = await prisma.$transaction(async function (tx) {
@@ -523,7 +536,7 @@ export async function verifyRegisterOtpAction(
                     passwordHash: draft.passwordHash,
                     phoneNumber: draft.phoneNumber,
                     phoneCountryIso: draft.phoneCountryIso,
-                    nationality: draft.phoneCountryIso,
+                    nationality: draft.nationality || draft.phoneCountryIso,
                     title: draft.honorific || 'Lady',
                     firstName: draft.firstName,
                     lastName: draft.lastName,
@@ -677,4 +690,3 @@ export async function resendRegisterOtpAction(): Promise<ResendRegisterOtpResult
         };
     }
 }
-

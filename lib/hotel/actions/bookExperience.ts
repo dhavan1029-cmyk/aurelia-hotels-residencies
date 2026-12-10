@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/config/prisma';
 import { getAuthenticatedUser } from '@/lib/hotel/actions/auth';
 import { CountryIso2, validatePhoneNumberStrict } from '@/lib/data/phoneValidator';
+import { BookingType, CurrencyCode } from '@/app/generated/prisma/client';
 
 // ============================================================================
 // 1. TYPE CONTRACTS & DTOs
@@ -17,7 +18,7 @@ export interface SelectedProvisionInput {
 
 export interface BookExperiencePayload {
     // Mode Resolution: Supports both Experience and Dining Venue
-    bookingType?: 'EXPERIENCE' | 'DINING_RESERVATION';
+    bookingType?: BookingType;
     experienceId?: string;
     experienceSlug?: string;
     diningVenueId?: string;
@@ -41,11 +42,11 @@ export interface BookExperiencePayload {
     // Lead Patron Telemetry
     leadPatronName: string;
     sanctuaryResidenceUnit?: string; // e.g. "402"
-    directPhoneCountryCode: string;
+    directPhoneCountryCode: CountryIso2; // e.g. "IT", "GB", "US"
     directPhoneNumber: string;
     directPhoneIso: CountryIso2; // e.g. "IT", "GB", "US"
     nauticalPassEmail: string;
-    currency?: string; // e.g. "EUR"
+    currency?: CurrencyCode ; // e.g. "EUR"
     termsAccepted: boolean;
 }
 
@@ -300,6 +301,7 @@ export async function bookExperienceAction(
                 await tx.bookingLineItem.create({
                     data: {
                         bookingId: activeStay.id,
+                        bookingType: activeStay.bookingType,
                         experienceId: experienceRecord ? experienceRecord.id : null,
                         itemType,
                         title: itemTitle,
@@ -405,6 +407,7 @@ export async function bookExperienceAction(
                 const newBooking = await tx.booking.create({
                     data: {
                         bookingReference: bookingRef,
+                        bookingType: itemType as BookingType,
                         userId: resolvedUserId,
                         sanctuaryId: sanctuaryId!,
                         accommodationId: defaultAccommodation.id,
@@ -427,7 +430,7 @@ export async function bookExperienceAction(
                         guestLastName: lastName,
                         guestEmail: patronEmail,
                         guestPhone: phoneValidation.e164Formatted || payload.directPhoneNumber,
-                        guestCountryIso: payload.directPhoneCountryCode.replace('+', '') || 'IT',
+                        guestCountryIso: payload.directPhoneIso || 'IT',
                         dietaryAndCellarNuances:
                             payload.gastronomicDirectives || payload.tableSeatingPreference || null,
                         sovereignDiscountTotal: courtesyDiscountTotal,
@@ -502,7 +505,7 @@ export async function bookExperienceAction(
                 success: true,
                 bookingReference: standaloneBooking.bookingReference,
                 message: `Reservation ratified. Booking #${standaloneBooking.bookingReference}.`,
-                redirectUrl: `/experiences/confirmation?bookingRef=${encodeURIComponent(standaloneBooking.bookingReference)}&type=standalone`,
+                redirectUrl: `/experiences/confirmation?ref=${encodeURIComponent(standaloneBooking.bookingReference)}&type=standalone`,
             };
         }
     } catch (error: any) {

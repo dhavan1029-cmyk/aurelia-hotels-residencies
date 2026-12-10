@@ -4,7 +4,7 @@ import { MajordomoHostInfo, PatronDossierInfo } from '@/components/hotel/profile
 import { computeNightsCount, formatDateRange, formatTierMetadata, resolveHostLiaisonByTier } from '@/lib/utils/profileUtils';
 
 // ============================================================================
-// 1. PRIMARY INPUT PRISMA CONTRACT (USER AS ROOT ROOT ENTITY)
+// 1. PRIMARY INPUT PRISMA CONTRACT (USER AS ROOT ENTITY)
 // ============================================================================
 
 export type FullUserWithProfileAndBookings = Prisma.UserGetPayload<{
@@ -18,6 +18,11 @@ export type FullUserWithProfileAndBookings = Prisma.UserGetPayload<{
                 roomUnit: true;
                 folio: true;
                 assignedMajordomo: true;
+                lineItems: {
+                    include: {
+                        experience: true;
+                    };
+                };
             };
         };
     };
@@ -27,9 +32,12 @@ export type FullUserWithProfileAndBookings = Prisma.UserGetPayload<{
 // 2. SUPPORTING DOMAIN & CONTEXT INTERFACES
 // ============================================================================
 
+export type UpcomingBookingType = 'ACCOMMODATION' | 'EXPERIENCE' | 'DINING_RESERVATION';
+
 export interface ActiveBookingContext {
     id: string;
     bookingReference: string;
+    bookingType?: UpcomingBookingType;
     checkInDate: Date | string;
     checkOutDate: Date | string;
     numberOfNights?: number | null;
@@ -60,75 +68,20 @@ export interface ProfileMappingContextOptions {
 }
 
 export interface ActiveSanctuaryStayData {
-    /**
-     * Unique booking reference code (e.g., "AUR-8911-POS")
-     * Used for digital QR passes, vouchers, and query param routing.
-     */
+    bookingType?: UpcomingBookingType;
     bookingReference: string;
-
-    /**
-     * Formal display name of the destination enclave (e.g., "Aurelia Sanctuary Positano")
-     */
     sanctuaryName: string;
-
-    /**
-     * Geographic or enclave descriptor (e.g., "Amalfi Coastline • Tyrrhenian Sea")
-     */
     enclaveLocation?: string;
-
-    /**
-     * Display title of the reserved suite/villa category (e.g., "The Azure Master Ocean Suite")
-     */
     suiteTitle: string;
-
-    /**
-     * Assigned physical suite/room unit code (e.g., "Suite 402", "Villa 101")
-     */
     unitCode?: string;
-
-    /**
-     * Formatted human-readable date horizon (e.g., "Sept 28 — Oct 05, 2025")
-     */
     dateRangeDisplay: string;
-
-    /**
-     * Formatted duration text (e.g., "7 Nights Horizon", "4 Nights Residency")
-     */
     nightsCountDisplay: string;
-
-    /**
-     * Number of nights calculated between checkInDate and checkOutDate
-     */
     numberOfNights?: number;
-
-    /**
-     * Coordinated arrival transfer protocol (e.g., "Maybach S680 Rendezvous (Naples Heliport into Coastal Pad)")
-     */
     chauffeurProtocol: string;
-
-    /**
-     * Physical and cryptographic hardware clearance status (e.g., "Keyless Sovereign Folio • Biometric NFC")
-     */
     sanctuaryAccessMethod: string;
-
-    /**
-     * Full name of assigned senior majordomo or resident host (e.g., "Matteo Bellini")
-     */
     attendingHostName: string;
-
-    /**
-     * Operational title of attending liaison (e.g., "Senior Majordomo & Sommelier")
-     */
     attendingHostRole: string;
-
-    /**
-     * Direct telephone number for attending majordomo desk (e.g., "+39 089 875 111")
-     */
     attendingHostPhone?: string;
-
-    /**
-     * Direct link to complete itinerary voucher (e.g., "/confirmation?bookingRef=AUR-8911-POS")
-     */
     itineraryHref?: string;
 }
 
@@ -166,9 +119,6 @@ export interface SecurityCredentialsData {
 }
 
 export interface DossierMapperOptions {
-    /**
-     * Active/upcoming booking majordomo override if resolved via reservation
-     */
     activeBookingMajordomo?: {
         name: string;
         role?: string;
@@ -181,25 +131,16 @@ export interface DossierMapperOptions {
 }
 
 export interface ProfileExtendedTabsViewModel {
-    /**
-     * Active upcoming or in-residence booking details.
-     * Null when the patron holds no active sanctuary reservations.
-     */
     upcomingStay: ActiveSanctuaryStayData | null;
     upcomingStays?: ActiveSanctuaryStayData[];
-    /**
-     * Array of private cellar crus allocated to this patron folio.
-     */
     cellarAllocations: CellarCruAllocation[];
-    /**
-     * High-assurance voice PIN, biometric hardware tokens, and Swiss privacy disclosures.
-     */
     securityData: SecurityCredentialsData;
 }
 
 export interface ProfileTabsMapperOptions {
     activeBookingOverride?: {
         bookingReference: string;
+        bookingType?: UpcomingBookingType;
         sanctuaryName?: string | null;
         sanctuaryCity?: string | null;
         sanctuaryRegion?: string | null;
@@ -219,23 +160,20 @@ export interface ProfileTabsMapperOptions {
 // 3. HOST LIAISON RESOLVER
 // ============================================================================
 
-/**
- * Resolves the majordomo card data based on active booking, permanent attache, or tier default
- */
 export function formatMajordomoCard(
     user: FullUserWithProfileAndBookings,
     activeBookingMajordomo?: DossierMapperOptions['activeBookingMajordomo']
 ): MajordomoHostInfo {
     const tier = (user.sovereignTier || 'EXPLORER').toUpperCase();
 
-    // 1. In-stay active reservation majordomo priority
     if (activeBookingMajordomo) {
         const phone = activeBookingMajordomo.phone || '+39 089 875 111';
         return {
             name: activeBookingMajordomo.name,
-            title: activeBookingMajordomo.role === 'MAJORDOMO'
-                ? 'Assigned Senior Majordomo & Sommelier'
-                : 'Resident Host Liaison',
+            title:
+                activeBookingMajordomo.role === 'MAJORDOMO'
+                    ? 'Assigned Senior Majordomo & Sommelier'
+                    : 'Resident Host Liaison',
             statusText: 'Private Line Active',
             locationText: activeBookingMajordomo.sanctuaryName
                 ? `${activeBookingMajordomo.sanctuaryName} • On Duty`
@@ -247,7 +185,6 @@ export function formatMajordomoCard(
         };
     }
 
-    // 2. Permanent personal attaché priority (from user relation)
     if (user.primaryMajordomo) {
         const phone = user.primaryMajordomo.phone || '+39 089 875 999';
         return {
@@ -262,7 +199,6 @@ export function formatMajordomoCard(
         };
     }
 
-    // 3. Explorer Tier fallback (shared central concierge desk)
     if (tier === 'EXPLORER') {
         return {
             name: 'Central Concierge Desk',
@@ -276,7 +212,6 @@ export function formatMajordomoCard(
         };
     }
 
-    // 4. Default Sovereign Key flagship estate liaison (Matteo Bellini)
     return {
         name: 'Matteo Bellini',
         title: 'Senior Majordomo & Sommelier',
@@ -293,29 +228,22 @@ export function formatMajordomoCard(
 // 4. DOSSIER HEADER MAPPER (USER AS INPUT)
 // ============================================================================
 
-/**
- * Maps full database User (with included profile and bookings) directly to PatronDossierInfo for the UI
- */
 export function mapDossierHeaderData(
     user: FullUserWithProfileAndBookings,
     options: DossierMapperOptions = {}
 ): PatronDossierInfo {
     const profile = user.profile;
 
-    // Full name and honorific assembly
     const honorific = user.title?.trim() || 'Lady';
     const fullName = `${honorific} ${user.firstName} ${user.lastName}`.trim();
 
-    // Sovereign membership tier and badges
     const { membershipTier, tierBadge } = formatTierMetadata(user.sovereignTier);
 
-    // Provenance subtitle derived dynamically from DB records
     const memberSinceYear = user.createdAt ? new Date(user.createdAt).getFullYear() : 2021;
     const staysCount = user.lifetimeStaysCount ?? 0;
     const confidentiality = profile?.confidentialityLevel || 'Level IV Swiss Banking Privacy Protocol';
     const provenanceNotice = `Active Member since ${memberSinceYear} • ${staysCount} Global Sanctuary Residencies • ${confidentiality}`;
 
-    // Majordomo card resolution
     const majordomo = formatMajordomoCard(user, options.activeBookingMajordomo);
 
     return {
@@ -334,10 +262,6 @@ export function mapDossierHeaderData(
 // 5. EXTENDED TABS MAPPER (USER AS INPUT)
 // ============================================================================
 
-/**
- * Maps full database User (with included profile, bookings, and staff) directly
- * into ProfileExtendedTabsViewModel for Tabs 2, 3, and 4.
- */
 export function mapProfileExtendedTabsData(
     user: FullUserWithProfileAndBookings,
     options: ProfileTabsMapperOptions = {}
@@ -345,7 +269,7 @@ export function mapProfileExtendedTabsData(
     const profile = user.profile;
     const tier = user.sovereignTier || 'EXPLORER';
 
-    // 1. Resolve All Upcoming / Active Bookings
+    // 1. Resolve All Upcoming / Active Bookings (Accommodations, Experiences & Dining)
     const activeBookings = (user.bookings || [])
         .filter(function (b) {
             return (
@@ -370,25 +294,39 @@ export function mapProfileExtendedTabsData(
             override.numberOfNights ?? 7
         );
         const host = resolveHostLiaisonByTier(tier, user.primaryMajordomo);
+        const bookingType: UpcomingBookingType = override.bookingType || 'ACCOMMODATION';
 
         upcomingStays.push({
+            bookingType,
             bookingReference: override.bookingReference,
             sanctuaryName: override.sanctuaryName || 'Aurelia Sanctuary Positano',
             enclaveLocation: `${override.sanctuaryCity || 'Positano'} • ${override.sanctuaryRegion || 'Amalfi Coast'}`,
             suiteTitle: override.suiteTitle || 'The Azure Master Ocean Suite',
             unitCode: override.unitCode || 'Suite 402',
             dateRangeDisplay: formatDateRange(override.checkInDate, override.checkOutDate),
-            nightsCountDisplay: nights.display,
+            nightsCountDisplay: bookingType === 'ACCOMMODATION' ? nights.display : '',
             numberOfNights: nights.count,
-            chauffeurProtocol: override.chauffeurProtocol || 'Maybach S680 Rendezvous (Naples Heliport into Coastal Pad)',
-            sanctuaryAccessMethod: override.accessMethod || 'Hardware & Sea-Gate Slipway Clearance Active (Biometric NFC)',
+            chauffeurProtocol:
+                override.chauffeurProtocol ||
+                'Maybach S680 Rendezvous (Naples Heliport into Coastal Pad)',
+            sanctuaryAccessMethod:
+                override.accessMethod ||
+                'Hardware & Sea-Gate Slipway Clearance Active (Biometric NFC)',
             attendingHostName: host.hostName,
             attendingHostRole: host.hostRole,
             attendingHostPhone: host.phoneDisplay,
-            itineraryHref: `/confirmation?bookingRef=${encodeURIComponent(override.bookingReference)}`,
+            itineraryHref:
+                bookingType === 'ACCOMMODATION'
+                    ? `/confirmation?bookingRef=${encodeURIComponent(override.bookingReference)}`
+                    : `/experiences/confirmation?bookingRef=${encodeURIComponent(override.bookingReference)}`,
         });
     } else if (activeBookings.length > 0) {
         upcomingStays = activeBookings.map(function (b) {
+            const bookingType: UpcomingBookingType =
+                b.bookingType === 'EXPERIENCE' || b.bookingType === 'DINING_RESERVATION'
+                    ? b.bookingType
+                    : 'ACCOMMODATION';
+
             const nights = computeNightsCount(
                 b.checkInDate,
                 b.checkOutDate,
@@ -396,22 +334,72 @@ export function mapProfileExtendedTabsData(
             );
             const assignedStaff = b.assignedMajordomo || user.primaryMajordomo;
             const host = resolveHostLiaisonByTier(tier, assignedStaff);
+            const totalGuests = (b.adultsCount ?? 1) + (b.childrenCount ?? 0);
+
+            let suiteTitle = b.accommodationCategory?.name || 'The Azure Master Ocean Suite';
+            let unitCode: string | undefined = b.roomUnit?.unitCode
+                ? `Suite ${b.roomUnit.unitCode}`
+                : undefined;
+            let nightsCountDisplay = nights.display;
+            let chauffeurProtocol =
+                b.transportDesignation ||
+                'Maybach S680 Rendezvous (Naples Marina / Heliport into Coastal Pad)';
+            let sanctuaryAccessMethod =
+                'Hardware & Sea-Gate Slipway Clearance Active (Biometric NFC)';
+            let itineraryHref = `/confirmation?bookingRef=${encodeURIComponent(b.bookingReference)}`;
+
+            if (bookingType === 'EXPERIENCE') {
+                const expItem =
+                    b.lineItems?.find(function (li) {
+                        return Boolean(li.experience) || li.itemType === 'EXPERIENCE';
+                    }) || b.lineItems?.[0];
+
+                const durationMins = expItem?.experience?.durationMinutes || expItem?.durationMinutes;
+                suiteTitle =
+                    expItem?.experience?.title ||
+                    expItem?.title ||
+                    b.accommodationCategory?.name ||
+                    'Curated Sanctuary Expedition';
+                unitCode = durationMins
+                    ? `${Math.round((durationMins / 60) * 10) / 10}h Charter`
+                    : undefined;
+                nightsCountDisplay = `${totalGuests} ${totalGuests === 1 ? 'Guest' : 'Guests'}`;
+                chauffeurProtocol = b.transportDesignation || 'Private Pier & Concierge Dispatch';
+                sanctuaryAccessMethod = 'Harbor Slipway & Vessel Boarding Pass';
+                itineraryHref = `/experiences/confirmation?bookingRef=${encodeURIComponent(b.bookingReference)}`;
+            } else if (bookingType === 'DINING_RESERVATION') {
+                const diningItem =
+                    b.lineItems?.find(function (li) {
+                        return li.itemType === 'DINING' || li.itemType === 'DINING_RESERVATION';
+                    }) || b.lineItems?.[0];
+
+                suiteTitle =
+                    diningItem?.title ||
+                    b.accommodationCategory?.name ||
+                    'Michelin Gastronomic Table';
+                unitCode = `${totalGuests} ${totalGuests === 1 ? 'Cover' : 'Covers'}`;
+                nightsCountDisplay = '';
+                chauffeurProtocol = b.transportDesignation || 'Evening Sommelier & Terrace Seating';
+                sanctuaryAccessMethod = 'Smart-Tailored Resort Elegance';
+                itineraryHref = `/experiences/confirmation?bookingRef=${encodeURIComponent(b.bookingReference)}`;
+            }
 
             return {
+                bookingType,
                 bookingReference: b.bookingReference,
                 sanctuaryName: b.sanctuary?.name || 'Aurelia Sanctuary Positano',
                 enclaveLocation: `${b.sanctuary?.city || 'Positano'} • ${b.sanctuary?.region || 'Amalfi Coast'}`,
-                suiteTitle: b.accommodationCategory?.name || 'The Azure Master Ocean Suite',
-                unitCode: b.roomUnit?.unitCode ? `Suite ${b.roomUnit.unitCode}` : 'Suite 402',
+                suiteTitle,
+                unitCode,
                 dateRangeDisplay: formatDateRange(b.checkInDate, b.checkOutDate),
-                nightsCountDisplay: nights.display,
+                nightsCountDisplay,
                 numberOfNights: nights.count,
-                chauffeurProtocol: 'Maybach S680 Rendezvous (Naples Marina / Heliport into Coastal Pad)',
-                sanctuaryAccessMethod: 'Hardware & Sea-Gate Slipway Clearance Active (Biometric NFC)',
+                chauffeurProtocol,
+                sanctuaryAccessMethod,
                 attendingHostName: host.hostName,
                 attendingHostRole: host.hostRole,
                 attendingHostPhone: host.phoneDisplay,
-                itineraryHref: `/confirmation?bookingRef=${encodeURIComponent(b.bookingReference)}`,
+                itineraryHref,
             };
         });
     }
@@ -482,4 +470,3 @@ export function mapProfileExtendedTabsData(
         securityData,
     };
 }
-

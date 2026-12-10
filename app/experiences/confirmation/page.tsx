@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { prisma } from '@/lib/config/prisma';
 import { ExperienceConfirmationPage } from '@/components/pages/hotel/ExperienceConfirmationPage';
 import { mapBookingToExperienceConfirmation } from '@/lib/hotel/mappers/experienceConfirmationMapper';
+import { connection } from 'next/server';
 
 interface ExperienceConfirmationRouteProps {
     searchParams: Promise<{
@@ -15,6 +16,9 @@ interface ExperienceConfirmationRouteProps {
 export default async function ExperienceConfirmationRoute({
     searchParams,
 }: ExperienceConfirmationRouteProps) {
+
+    await connection();
+
     const resolvedParams = await searchParams;
     const reference = resolvedParams.ref || resolvedParams.bookingRef;
 

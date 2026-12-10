@@ -30,7 +30,7 @@ export function RegisterEnrollmentFormCoordinator({
     const [identityValues, setIdentityValues] = useState<RegisterIdentityValues>(DEFAULT_IDENTITY_VALUES);
     const [sensoryValues, setSensoryValues] = useState<RegisterSensoryAndTokenValues>(DEFAULT_SENSORY_AND_TOKEN_VALUES);
     const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
-    
+
     // Structured error state to support inline field targeting and duplicate user handling
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -50,6 +50,7 @@ export function RegisterEnrollmentFormCoordinator({
             firstName: identityValues.firstName,
             lastName: identityValues.lastName,
             email: identityValues.email,
+            nationality: identityValues.nationality,
             phoneNumber: identityValues.phoneNumber,
             selectedCountryIso: identityValues.selectedCountryIso,
             passkey: identityValues.passkey,
@@ -63,11 +64,7 @@ export function RegisterEnrollmentFormCoordinator({
             rememberDevice: true,
         };
 
-        // console.log(payload.phoneNumber)
-
         const result = await initiateRegistrationAction(payload);
-
-        console.log('Gandu')
 
         if (!result.success) {
             setIsSubmitting(false);
@@ -94,8 +91,8 @@ export function RegisterEnrollmentFormCoordinator({
         }
 
         // Seamless transition to the OTP verification screen
-        router.push(`/verify?mode=register`);
-        setIsSubmitting(false)
+        router.push('/verify?mode=register');
+        setIsSubmitting(false);
     }
 
     return (
@@ -130,7 +127,7 @@ export function RegisterEnrollmentFormCoordinator({
                 </p>
             </div>
 
-            {/* Contextual Bottom Error Callout: Rendered directly above submit so it is ALWAYS in the user's viewport */}
+            {/* Contextual Error Callout */}
             {errorMessage && (
                 <div
                     ref={bottomErrorRef}
@@ -175,7 +172,6 @@ export function RegisterEnrollmentFormCoordinator({
             <RegisterIdentityAndSecuritySection
                 initialValues={identityValues}
                 onChange={setIdentityValues}
-                // fieldErrors={fieldErrors}
             />
 
             {/* Phase 3: Leaf Client Inputs (Sections 03 & 04) + Submission CTA */}

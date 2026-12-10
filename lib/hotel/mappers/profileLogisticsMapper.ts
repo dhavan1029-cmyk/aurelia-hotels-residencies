@@ -14,7 +14,7 @@ import type {
 export type FullUserWithProfileAndBookings = Prisma.UserGetPayload<{
     include: {
         profile: true;
-        primaryMajordomo?: true;
+        primaryMajordomo: true;
         bookings: {
             include: {
                 sanctuary: true;
@@ -22,6 +22,11 @@ export type FullUserWithProfileAndBookings = Prisma.UserGetPayload<{
                 roomUnit: true;
                 folio: true;
                 assignedMajordomo: true;
+                lineItems: {
+                    include: {
+                        experience: true;
+                    };
+                };
             };
         };
     };
@@ -79,6 +84,9 @@ function formatDateRange(checkIn: Date | string, checkOut: Date | string): strin
     const outDay = outDate.getDate();
     const year = outDate.getFullYear();
 
+    if (inMonth === outMonth && inDay === outDay) {
+        return `${inMonth} ${inDay}, ${year}`;
+    }
     if (inMonth === outMonth) {
         return `${inMonth} ${inDay} — ${outDay}, ${year}`;
     }
@@ -88,7 +96,7 @@ function formatDateRange(checkIn: Date | string, checkOut: Date | string): strin
 function computeCountdownBadge(checkInDate: Date | string): string {
     const target = new Date(checkInDate);
     if (isNaN(target.getTime())) {
-        return 'IN 18 DAYS • ARRIVAL CONFIRMED';
+        return 'ARRIVAL CONFIRMED';
     }
     const now = new Date();
     const diffTime = target.getTime() - now.getTime();
@@ -113,33 +121,42 @@ export function mapToProfileLogisticsData(
 ): ProfileLogisticsData {
     const profile = user.profile;
 
-    // 1. Resolve Upcoming / Active Booking from relations or override
-    const rawUpcomingBooking = user.bookings?.find(function (b) {
-        return new Set(['GUARANTEED', 'CHECKED_IN', 'CONFIRMED']).has(b.status);
+    const activeBookings = (user.bookings || [])
+        .filter(function (b) {
+            return new Set(['GUARANTEED', 'CHECKED_IN', 'CONFIRMED']).has(b.status);
+        })
+        .sort(function (a, b) {
+            return new Date(a.checkInDate).getTime() - new Date(b.checkInDate).getTime();
+        });
+
+    // 1. Resolve Next Accommodation Stay
+    const rawAccommodation = activeBookings.find(function (b) {
+        return b.bookingType === 'ACCOMMODATION' || !b.bookingType;
     });
 
     const activeBooking: ActiveBookingOverride | null =
         options.activeBooking !== undefined
             ? options.activeBooking
-            : (rawUpcomingBooking
-                  ? {
-                        id: rawUpcomingBooking.id,
-                        bookingReference: rawUpcomingBooking.bookingReference,
-                        sanctuaryName: rawUpcomingBooking.sanctuary?.name,
-                        sanctuaryCity: rawUpcomingBooking.sanctuary?.city,
-                        sanctuaryRegion: rawUpcomingBooking.sanctuary?.region,
-                        suiteTitle: rawUpcomingBooking.accommodationCategory?.name,
-                        unitCode: rawUpcomingBooking.roomUnit?.unitCode,
-                        checkInDate: rawUpcomingBooking.checkInDate,
-                        checkOutDate: rawUpcomingBooking.checkOutDate,
-                        numberOfNights: rawUpcomingBooking.numberOfNights,
-                        chauffeurDetail: null,
-                        keylessBadge: null,
-                        luggageProtocol: null,
-                    }
-                  : null);
+            : rawAccommodation
+              ? {
+                    id: rawAccommodation.id,
+                    bookingReference: rawAccommodation.bookingReference,
+                    sanctuaryName: rawAccommodation.sanctuary?.name,
+                    sanctuaryCity: rawAccommodation.sanctuary?.city,
+                    sanctuaryRegion: rawAccommodation.sanctuary?.region,
+                    suiteTitle: rawAccommodation.accommodationCategory?.name,
+                    unitCode: rawAccommodation.roomUnit?.unitCode
+                        ? `Suite ${rawAccommodation.roomUnit.unitCode}`
+                        : null,
+                    checkInDate: rawAccommodation.checkInDate,
+                    checkOutDate: rawAccommodation.checkOutDate,
+                    numberOfNights: rawAccommodation.numberOfNights,
+                    chauffeurDetail: rawAccommodation.transportDesignation,
+                    keylessBadge: null,
+                    luggageProtocol: null,
+                }
+              : null;
 
-    // 2. Build NextSanctuaryReservation only if active booking exists
     let nextSanctuary: NextSanctuaryReservation | null = null;
 
     if (activeBooking) {
@@ -148,37 +165,31 @@ export function mapToProfileLogisticsData(
         const checkOut = activeBooking.checkOutDate;
         const nights = activeBooking.numberOfNights ?? 7;
 
-        const chauffeurValue =
-            activeBooking.chauffeurDetail ||
-            'Maybach S680 Rendezvous (Naples Heliport into Coastal Pad)';
-
-        const keylessValue =
-            activeBooking.keylessBadge ||
-            'Encrypted NFC Keyless Attestation Authorized';
-
-        const luggageValue =
-            activeBooking.luggageProtocol ||
-            'Direct Unpacking & Steaming via Assigned Senior Majordomo';
-
         const logisticsItems: LogisticsDetailItem[] = [
             {
                 id: 'logistics-chauffeur',
                 label: 'Private Diplomatic Transfer',
-                value: chauffeurValue,
+                value:
+                    activeBooking.chauffeurDetail ||
+                    'Maybach S680 Rendezvous (Naples Heliport into Coastal Pad)',
                 statusBadge: 'COORDINATED',
                 iconType: 'chauffeur',
             },
             {
                 id: 'logistics-keyless',
                 label: 'Hardware & Sea-Gate Access',
-                value: keylessValue,
+                value:
+                    activeBooking.keylessBadge ||
+                    'Encrypted NFC Keyless Attestation Authorized',
                 statusBadge: 'NFC ACTIVE',
                 iconType: 'keyless',
             },
             {
                 id: 'logistics-luggage',
                 label: 'Luggage In-Suite Staging',
-                value: luggageValue,
+                value:
+                    activeBooking.luggageProtocol ||
+                    'Direct Unpacking & Steaming via Assigned Senior Majordomo',
                 statusBadge: 'CONFIRMED',
                 iconType: 'luggage',
             },
@@ -197,7 +208,86 @@ export function mapToProfileLogisticsData(
         };
     }
 
-    // 3. Resolve Registered Companions from user.profile JSONB
+    // 2. Resolve Next Curated Experience
+    const rawExperience = activeBookings.find(function (b) {
+        return b.bookingType === 'EXPERIENCE';
+    });
+
+    let nextExperience: NextSanctuaryReservation | null = null;
+
+    if (rawExperience) {
+        const expItem =
+            rawExperience.lineItems?.find(function (li) {
+                return Boolean(li.experience) || li.itemType === 'EXPERIENCE';
+            }) || rawExperience.lineItems?.[0];
+
+        const totalGuests = (rawExperience.adultsCount ?? 1) + (rawExperience.childrenCount ?? 0);
+        const durationMins = expItem?.experience?.durationMinutes || expItem?.durationMinutes;
+        const durationLabel = durationMins
+            ? `${Math.round((durationMins / 60) * 10) / 10}h Charter`
+            : `${totalGuests} ${totalGuests === 1 ? 'Guest' : 'Guests'}`;
+
+        nextExperience = {
+            countdownBadge: computeCountdownBadge(rawExperience.checkInDate),
+            sanctuaryName: rawExperience.sanctuary?.name || 'Aurelia Sanctuary Positano',
+            enclaveLocation: `${rawExperience.sanctuary?.city || 'Positano'} • ${rawExperience.sanctuary?.region || 'Amalfi Coast'}`,
+            suiteName:
+                expItem?.experience?.title ||
+                expItem?.title ||
+                'Curated Sanctuary Expedition',
+            roomUnit: durationLabel,
+            dateRangeDisplay: formatDateRange(
+                rawExperience.checkInDate,
+                rawExperience.checkOutDate
+            ),
+            nightsCount: 1,
+            logistics: [],
+            itineraryHref: `/experiences/confirmation?bookingRef=${encodeURIComponent(rawExperience.bookingReference)}`,
+            contextTag: resolveBookingContextTag(
+                rawExperience.checkInDate,
+                rawAccommodation?.checkInDate,
+                rawAccommodation?.checkOutDate
+            ),
+        };
+    }
+
+    // 3. Resolve Next Gastronomic Dining Reservation
+    const rawDining = activeBookings.find(function (b) {
+        return b.bookingType === 'DINING_RESERVATION';
+    });
+
+    let nextDining: NextSanctuaryReservation | null = null;
+
+    if (rawDining) {
+        const diningItem =
+            rawDining.lineItems?.find(function (li) {
+                return li.itemType === 'DINING' || li.itemType === 'DINING_RESERVATION';
+            }) || rawDining.lineItems?.[0];
+
+        const totalCovers = (rawDining.adultsCount ?? 1) + (rawDining.childrenCount ?? 0);
+
+        nextDining = {
+            countdownBadge: computeCountdownBadge(rawDining.checkInDate),
+            sanctuaryName: rawDining.sanctuary?.name || 'Aurelia Sanctuary Positano',
+            enclaveLocation: `${rawDining.sanctuary?.city || 'Positano'} • ${rawDining.sanctuary?.region || 'Amalfi Coast'}`,
+            suiteName: diningItem?.title || 'Michelin Gastronomic Table',
+            roomUnit: `${totalCovers} ${totalCovers === 1 ? 'Cover' : 'Covers'}`,
+            dateRangeDisplay: formatDateRange(
+                rawDining.checkInDate,
+                rawDining.checkOutDate
+            ),
+            nightsCount: 1,
+            logistics: [],
+            itineraryHref: `/experiences/confirmation?bookingRef=${encodeURIComponent(rawDining.bookingReference)}`,
+            contextTag: resolveBookingContextTag(
+                rawDining.checkInDate,
+                rawAccommodation?.checkInDate,
+                rawAccommodation?.checkOutDate
+            ),
+        };
+    }
+
+    // 4. Resolve Registered Companions from user.profile JSONB
     const rawCompanions = parseJsonArray(profile?.registeredCompanions);
 
     const companions: RegisteredCompanion[] =
@@ -220,7 +310,7 @@ export function mapToProfileLogisticsData(
               })
             : [];
 
-    // 4. Resolve Historical Stay Archive Items
+    // 5. Resolve Historical Stay Archive Items
     const archiveItems: HistoricalStayArchiveItem[] =
         options.historicalStays && options.historicalStays.length > 0
             ? options.historicalStays
@@ -253,7 +343,24 @@ export function mapToProfileLogisticsData(
 
     return {
         nextSanctuary,
+        nextExperience,
+        nextDining,
         companions,
         archiveItems,
     };
+}
+
+function resolveBookingContextTag(
+    targetDate: Date | string,
+    stayCheckIn?: Date | string | null,
+    stayCheckOut?: Date | string | null
+): 'IN-STAY' | 'STANDALONE' {
+    if (!stayCheckIn || !stayCheckOut) return 'STANDALONE';
+
+    const target = new Date(targetDate).getTime();
+    const start = new Date(stayCheckIn).getTime();
+    const end = new Date(stayCheckOut).getTime();
+
+    if (isNaN(target) || isNaN(start) || isNaN(end)) return 'STANDALONE';
+    return target >= start && target <= end ? 'IN-STAY' : 'STANDALONE';
 }
