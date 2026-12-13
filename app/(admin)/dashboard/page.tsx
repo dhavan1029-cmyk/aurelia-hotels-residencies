@@ -1,6 +1,7 @@
 import React from 'react';
 import { Prisma } from '@/app/generated/prisma/client';
 import { prisma } from '@/lib/config/prisma';
+import { mapSanctuariesToManualReservationOptions } from '@/lib/admin/mappers/manifestMapper';
 import { ManifestUtilityHeader } from '@/components/admin/dashboard/ManifestUtilityHeader';
 import { ManifestMastheadAndKpis } from '@/components/admin/dashboard/ManifestMastheadAndKpis';
 import {
@@ -11,7 +12,6 @@ import { ManifestInteractiveCoordinator } from '@/components/admin/dashboard/Man
 import { OperationalDispatchStrip } from '@/components/admin/dashboard/OperationalDispatchStrip';
 import type { ManifestBookingRow } from '@/components/admin/dashboard/ManifestTable';
 import type { GuestFolioDrawerData } from '@/components/admin/dashboard/GuestFolioDrawer';
-
 
 interface DashboardPageProps {
     searchParams: Promise<{
@@ -38,7 +38,6 @@ function formatDateRange(start: Date | null, end: Date | null): string {
     const opts: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' };
     return `${start.toLocaleDateString('en-US', opts)} – ${end.toLocaleDateString('en-US', opts)}`;
 }
-
 
 export default async function DashboardPage({ searchParams }: DashboardPageProps) {
     const params = await searchParams;
@@ -86,7 +85,7 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
     }
 
     const [
-        sanctuary,
+        sanctuaries,
         suiteCategories,
         totalRoomUnitsCount,
         occupiedUnitsCount,
@@ -94,7 +93,31 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
         bookings,
         allActiveBookings,
     ] = await Promise.all([
-        prisma.sanctuary.findFirst({
+        prisma.sanctuary.findMany({
+            select: {
+                id: true,
+                name: true,
+                code: true,
+                city: true,
+                country: true,
+                accommodations: {
+                    select: {
+                        id: true,
+                        name: true,
+                        basePriceNightly: true,
+                        currency: true,
+                        roomUnits: {
+                            select: {
+                                id: true,
+                                unitCode: true,
+                                status: true,
+                            },
+                            orderBy: { unitCode: 'asc' },
+                        },
+                    },
+                    orderBy: { name: 'asc' },
+                },
+            },
             orderBy: { createdAt: 'asc' },
         }),
         prisma.accommodationCategory.findMany({
@@ -140,6 +163,9 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
             },
         }),
     ]);
+
+    const sanctuary = sanctuaries[0] || null;
+    const drawerSanctuaries = mapSanctuariesToManualReservationOptions(sanctuaries);
 
     // Compute KPIs
     const arrivingTodayCount = allActiveBookings.filter(function (b) {
@@ -332,6 +358,8 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
 
             <div className="max-w-360 mx-auto px-4 sm:px-8 py-8 space-y-6">
                 <ManifestMastheadAndKpis
+                    sanctuaries={drawerSanctuaries}
+                    defaultSanctuaryId={sanctuary?.id}
                     metrics={{
                         totalBookings: allActiveBookings.length,
                         arrivingToday: arrivingTodayCount,

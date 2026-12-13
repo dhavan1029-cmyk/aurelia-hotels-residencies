@@ -29,7 +29,7 @@ export function HousekeepingHeaderActions({
     }
 
     return (
-        <div className="flex flex-wrap items-center gap-3 print:hidden">
+        <div className="flex flex-wrap items-center lg:justify-end gap-3 print:hidden">
             <button
                 type="button"
                 onClick={handleBroadcastRefresh}

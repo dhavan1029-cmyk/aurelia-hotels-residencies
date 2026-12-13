@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import DateRangeCalendar from '../DateRangeCalendar';
+import DateRangeCalendar from '../../ui/DateRangeCalendar';
 import { CurrencyCode, getCurrencySymbol, formatTariff } from '@/lib/data/currencyCatalog';
 
 export interface FolioStayDetails {

@@ -20,6 +20,7 @@ import {
     type RateRuleDisplayItem,
 } from '@/components/admin/pricing/PricingRulesAndCompetitorIntel';
 import { type PricingExportRow } from '@/components/admin/pricing/PricingHeaderActions';
+import { type RateRuleSanctuaryOption } from '@/components/admin/pricing/NewRateRuleDrawer';
 import { updateCategoryYieldAction } from '@/lib/admin/actions/pricingActions';
 
 interface PricingPageProps {
@@ -116,6 +117,15 @@ export default async function PricingPage({ searchParams }: PricingPageProps) {
                 slug: true,
                 name: true,
                 code: true,
+                accommodations: {
+                    select: {
+                        id: true,
+                        name: true,
+                        basePriceNightly: true,
+                        currency: true,
+                    },
+                    orderBy: { name: 'asc' },
+                },
             },
             orderBy: { name: 'asc' },
         }),
@@ -189,6 +199,18 @@ export default async function PricingPage({ searchParams }: PricingPageProps) {
         code: s.code,
     }));
 
+    const drawerSanctuaries: RateRuleSanctuaryOption[] = sanctuaries.map((s) => ({
+        id: s.id,
+        name: s.name,
+        code: s.code,
+        categories: s.accommodations.map((c) => ({
+            id: c.id,
+            name: c.name,
+            basePriceNightly: Number(c.basePriceNightly),
+            currency: c.currency || 'EUR',
+        })),
+    }));
+
     const allRows: PricingMatrixRow[] = categories.map((cat) => {
         const totalUnits = cat.roomUnits.length;
         const occupiedUnits = cat.roomUnits.filter(
@@ -233,7 +255,6 @@ export default async function PricingPage({ searchParams }: PricingPageProps) {
             ).length;
 
             const isSoldOut = totalUnits > 0 && occupiedOnDay >= totalUnits;
-            // console.log(isSoldOut, occupiedOnDay, totalUnits, dayIso);
             return {
                 isoDate: day.isoDate,
                 rate: effectiveRate,
@@ -355,6 +376,8 @@ export default async function PricingPage({ searchParams }: PricingPageProps) {
                     lastSyncedDisplay="LIVE"
                     metrics={kpiMetrics}
                     exportRows={exportRows}
+                    sanctuaries={drawerSanctuaries}
+                    defaultSanctuaryId={activeSanctuary?.id}
                 />
 
                 {/* Phase 1: Tier & Horizon Filter Bar */}
@@ -374,13 +397,10 @@ export default async function PricingPage({ searchParams }: PricingPageProps) {
                     onSaveOverride={updateCategoryYieldAction}
                 />
 
-                {/* Phase 3: Algorithmic Rules & Competitor Intelligence */}
+                {/* Phase 3: Algorithmic Rules & Multipliers */}
                 <PricingRulesAndCompetitorIntel
-                    sanctuaryName={activeSanctuary?.name || 'Aurelia Portfolio'}
-                    portfolioAdrEur={portfolioAdrEur}
-                    occupancyPercent={overallOccupancy}
-                    activeSurgeCount={activeSurgeCount}
                     rules={rateRuleItems}
+                    activeSurgeCount={activeSurgeCount}
                 />
             </div>
         </main>

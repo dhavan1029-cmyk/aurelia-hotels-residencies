@@ -1,5 +1,11 @@
 import React from 'react';
-import Link from 'next/link';
+import {
+    NewReservationDrawerTrigger,
+} from './NewReservationDrawerTrigger';
+import type {
+    ManualReservationSanctuaryOption,
+    ManualReservationPatronOption,
+} from './NewManualReservationDrawer';
 
 export interface ManifestKpiMetrics {
     totalBookings: number;
@@ -18,14 +24,18 @@ export interface ManifestMastheadAndKpisProps {
     metrics: ManifestKpiMetrics;
     sanctuaryLabel?: string;
     exportCsvHref?: string;
-    newReservationHref?: string;
+    sanctuaries: ManualReservationSanctuaryOption[];
+    patrons?: ManualReservationPatronOption[];
+    defaultSanctuaryId?: string;
 }
 
 export function ManifestMastheadAndKpis({
     metrics,
     sanctuaryLabel = 'Positano, Italy (POS-01)',
     exportCsvHref = '/api/dashboard/manifest/export',
-    newReservationHref = '/dashboard/reservations/new',
+    sanctuaries,
+    patrons = [],
+    defaultSanctuaryId,
 }: ManifestMastheadAndKpisProps) {
     return (
         <section aria-labelledby="manifest-heading" className="space-y-6">
@@ -37,7 +47,7 @@ export function ManifestMastheadAndKpis({
                     </p>
                     <h1
                         id="manifest-heading"
-                        className="font-serif text-3xl sm:text-4xl font-normal tracking-tight text-[#1f1e1d]"
+                        className="font-serif text-3xl sm:text-5xl font-normal tracking-tight text-[#1f1e1d]"
                     >
                         Reservations Manifest
                     </h1>
@@ -55,12 +65,11 @@ export function ManifestMastheadAndKpis({
                     >
                         Export CSV
                     </a>
-                    <Link
-                        href={newReservationHref}
-                        className="px-5 py-2.5 bg-[#1f1e1d] text-[#fcf9f4] text-[10.5px] font-mono uppercase tracking-[0.16em] hover:bg-[#33312e] transition-colors"
-                    >
-                        + New Manual Reservation
-                    </Link>
+                    <NewReservationDrawerTrigger
+                        sanctuaries={sanctuaries}
+                        patrons={patrons}
+                        defaultSanctuaryId={defaultSanctuaryId}
+                    />
                 </div>
             </div>
 
@@ -148,3 +157,7 @@ export function ManifestMastheadAndKpis({
 }
 
 export default ManifestMastheadAndKpis;
+
+
+
+

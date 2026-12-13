@@ -3,6 +3,7 @@ import {
     PricingHeaderActions,
     PricingExportRow,
 } from './PricingHeaderActions';
+import { type RateRuleSanctuaryOption } from './NewRateRuleDrawer';
 
 export interface PricingKpiMetrics {
     portfolioAdrEur: number;
@@ -20,6 +21,8 @@ export interface PricingMastheadAndKpisProps {
     lastSyncedDisplay: string;
     metrics: PricingKpiMetrics;
     exportRows: PricingExportRow[];
+    sanctuaries: RateRuleSanctuaryOption[];
+    defaultSanctuaryId?: string;
 }
 
 function formatCurrencyEur(amount: number): string {
@@ -36,6 +39,8 @@ export function PricingMastheadAndKpis({
     lastSyncedDisplay,
     metrics,
     exportRows,
+    sanctuaries,
+    defaultSanctuaryId,
 }: PricingMastheadAndKpisProps) {
     return (
         <section className="space-y-6">
@@ -59,6 +64,8 @@ export function PricingMastheadAndKpis({
                 <PricingHeaderActions
                     exportRows={exportRows}
                     sanctuaryCode={sanctuaryCode}
+                    sanctuaries={sanctuaries}
+                    defaultSanctuaryId={defaultSanctuaryId}
                 />
             </header>
 
@@ -161,3 +168,4 @@ export function PricingMastheadAndKpis({
 }
 
 export default PricingMastheadAndKpis;
+

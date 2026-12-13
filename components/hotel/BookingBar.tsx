@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import DateRangeCalendar, { toISODate } from './DateRangeCalendar';
+import DateRangeCalendar, { toISODate } from '../ui/DateRangeCalendar';
 import { SANCTUARIES_CATALOG, SanctuaryEnclaveSpec } from '@/lib/data/sanctuariesCatalog';
 
 // ============================================================================

@@ -31,7 +31,7 @@ export function HousekeepingMastheadAndKpis({
     return (
         <section className="space-y-6">
             {/* Top Masthead */}
-            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 pb-6 border-b border-[#e8e4dc]">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 pb-6 border-b border-[#e8e4dc]">
                 <div className="space-y-2">
                     <div className="flex items-center gap-2.5 text-[10px] font-mono uppercase tracking-[0.18em] text-[#8e763b]">
                         <span>{sanctuaryCode}</span>
@@ -41,8 +41,8 @@ export function HousekeepingMastheadAndKpis({
                         <span>Housekeeping Matrix</span>
                     </div>
 
-                    <h1 className="font-serif text-3xl sm:text-4xl text-[#1f1e1d] tracking-tight">
-                        Sanctuary Housekeeping &amp; Turnaround
+                    <h1 className="font-serif text-3xl sm:text-5xl text-[#1f1e1d] tracking-tight">
+                        Sanctuary Housekeeping &amp; Turnaround Matrix
                     </h1>
 
                     <p className="text-xs text-[#55524b] max-w-2xl leading-relaxed">
@@ -61,7 +61,7 @@ export function HousekeepingMastheadAndKpis({
             {/* 5-Card KPI Strip */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
                 {/* 1. Ready for Check-In */}
-                <article className="bg-[#fcf9f4] border border-[#e8e4dc] p-5 flex flex-col justify-between space-y-3">
+                <article className="bg-white border border-[#e8e4dc] p-5 flex flex-col justify-between space-y-3">
                     <div className="flex items-center justify-between">
                         <span className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#78756d]">
                             Ready for Check-In
@@ -79,7 +79,7 @@ export function HousekeepingMastheadAndKpis({
                 </article>
 
                 {/* 2. Active Cleans */}
-                <article className="bg-[#fcf9f4] border border-[#e8e4dc] p-5 flex flex-col justify-between space-y-3">
+                <article className="bg-white border border-[#e8e4dc] p-5 flex flex-col justify-between space-y-3">
                     <div className="flex items-center justify-between">
                         <span className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#78756d]">
                             Active Cleans
@@ -97,7 +97,7 @@ export function HousekeepingMastheadAndKpis({
                 </article>
 
                 {/* 3. Awaiting Turnaround */}
-                <article className="bg-[#fcf9f4] border border-[#e8e4dc] p-5 flex flex-col justify-between space-y-3">
+                <article className="bg-white border border-[#e8e4dc] p-5 flex flex-col justify-between space-y-3">
                     <div className="flex items-center justify-between">
                         <span className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#78756d]">
                             Awaiting Turnaround
@@ -115,7 +115,7 @@ export function HousekeepingMastheadAndKpis({
                 </article>
 
                 {/* 4. Special Protocols */}
-                <article className="bg-[#fcf9f4] border border-[#e8e4dc] p-5 flex flex-col justify-between space-y-3">
+                <article className="bg-white border border-[#e8e4dc] p-5 flex flex-col justify-between space-y-3">
                     <div className="flex items-center justify-between">
                         <span className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#78756d]">
                             Special Protocols

@@ -240,6 +240,15 @@ enum PaymentFolioStatus {
   SETTLED
   PARTIALLY_REFUNDED
   REFUNDED
+  VOID
+}
+
+enum PaymentMethod {
+  CARD_GUARANTEE
+  WIRE_TRANSFER
+  CASH
+  FOLIO_CHARGE
+  SOVEREIGN_CREDIT
 }
 
 enum CurrencyCode {

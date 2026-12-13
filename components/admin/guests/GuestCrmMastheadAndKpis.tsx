@@ -3,6 +3,7 @@ import {
     GuestCrmHeaderActions,
     GuestCrmExportRow,
 } from './GuestCrmHeaderActions';
+import type { MajordomoStaffOption } from './RegisterPatronDrawer';
 
 export interface GuestCrmKpiMetrics {
     totalPatronsCount: number;
@@ -18,6 +19,7 @@ export interface GuestCrmMastheadAndKpisProps {
     lastSyncedDisplay: string;
     metrics: GuestCrmKpiMetrics;
     exportRows: GuestCrmExportRow[];
+    majordomos?: MajordomoStaffOption[];
 }
 
 function formatEurCompact(amount: number): string {
@@ -34,6 +36,7 @@ export function GuestCrmMastheadAndKpis({
     lastSyncedDisplay,
     metrics,
     exportRows,
+    majordomos = [],
 }: GuestCrmMastheadAndKpisProps) {
     return (
         <section aria-label="Guest CRM Masthead and KPIs" className="space-y-6">
@@ -61,7 +64,10 @@ export function GuestCrmMastheadAndKpis({
                     </p>
                 </div>
 
-                <GuestCrmHeaderActions exportRows={exportRows} />
+                <GuestCrmHeaderActions
+                    exportRows={exportRows}
+                    majordomos={majordomos}
+                />
             </div>
 
             {/* Protocol Advisory Strip */}
@@ -80,7 +86,7 @@ export function GuestCrmMastheadAndKpis({
 
             {/* 4-Card KPI Strip */}
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                <article className="bg-[#fcf9f4] border border-[#e8e4dc] p-5 space-y-2">
+                <article className="bg-white border border-[#e8e4dc] p-5 space-y-2">
                     <span className="block text-[10px] font-mono uppercase tracking-[0.16em] text-[#78756d]">
                         Registered Patrons
                     </span>
@@ -94,7 +100,7 @@ export function GuestCrmMastheadAndKpis({
                     </div>
                 </article>
 
-                <article className="bg-[#fcf9f4] border border-[#e8e4dc] p-5 space-y-2">
+                <article className="bg-white border border-[#e8e4dc] p-5 space-y-2">
                     <span className="block text-[10px] font-mono uppercase tracking-[0.16em] text-[#78756d]">
                         Sovereign &amp; Imperial
                     </span>
@@ -108,7 +114,7 @@ export function GuestCrmMastheadAndKpis({
                     </div>
                 </article>
 
-                <article className="bg-[#fcf9f4] border border-[#e8e4dc] p-5 space-y-2">
+                <article className="bg-white border border-[#e8e4dc] p-5 space-y-2">
                     <span className="block text-[10px] font-mono uppercase tracking-[0.16em] text-[#78756d]">
                         Currently In-House
                     </span>
@@ -122,7 +128,7 @@ export function GuestCrmMastheadAndKpis({
                     </div>
                 </article>
 
-                <article className="bg-[#fcf9f4] border border-[#e8e4dc] p-5 space-y-2">
+                <article className="bg-white border border-[#e8e4dc] p-5 space-y-2">
                     <span className="block text-[10px] font-mono uppercase tracking-[0.16em] text-[#78756d]">
                         Lifetime Portfolio Spend
                     </span>

@@ -966,8 +966,8 @@ export function validatePhoneNumberStrict(
             callingCode: plan.callingCode,
             rawInput,
             cleanNationalDigits: nationalDigits,
-            e164Formatted: `${plan.callingCode} ${nationalDigits}`,
-            displayFormatted: `${plan.callingCode} ${nationalDigits}`,
+            e164Formatted: `${plan.callingCode}${nationalDigits}`,
+            displayFormatted: `${plan.callingCode}${nationalDigits}`,
             errorCode: 'TOO_SHORT',
             errorMessage: `Incomplete telephone number for ${plan.name}. Requires at least ${expected} (entered ${length}).`,
         };
@@ -981,8 +981,8 @@ export function validatePhoneNumberStrict(
             callingCode: plan.callingCode,
             rawInput,
             cleanNationalDigits: nationalDigits,
-            e164Formatted: `${plan.callingCode} ${nationalDigits}`,
-            displayFormatted: `${plan.callingCode} ${nationalDigits}`,
+            e164Formatted: `${plan.callingCode}${nationalDigits}`,
+            displayFormatted: `${plan.callingCode}${nationalDigits}`,
             errorCode: 'TOO_LONG',
             errorMessage: `Telephone number exceeds maximum national length of ${plan.maxLen} digits for ${plan.name} (entered ${length}).`,
         };
@@ -997,8 +997,8 @@ export function validatePhoneNumberStrict(
             callingCode: plan.callingCode,
             rawInput,
             cleanNationalDigits: nationalDigits,
-            e164Formatted: `${plan.callingCode} ${nationalDigits}`,
-            displayFormatted: `${plan.callingCode} ${nationalDigits}`,
+            e164Formatted: `${plan.callingCode}${nationalDigits}`,
+            displayFormatted: `${plan.callingCode}${nationalDigits}`,
             errorCode: 'INVALID_STARTING_DIGIT',
             errorMessage: `Invalid starting digit for ${plan.name}. National phone numbers cannot begin with 0.`,
         };
@@ -1014,8 +1014,8 @@ export function validatePhoneNumberStrict(
             callingCode: plan.callingCode,
             rawInput,
             cleanNationalDigits: nationalDigits,
-            e164Formatted: `${plan.callingCode} ${nationalDigits}`,
-            displayFormatted: `${plan.callingCode} ${nationalDigits}`,
+            e164Formatted: `${plan.callingCode}${nationalDigits}`,
+            displayFormatted: `${plan.callingCode}${nationalDigits}`,
             errorCode: 'INVALID_PREFIX_STRUCTURE',
             errorMessage: `Invalid mobile/geographic prefix for ${plan.name}. Expected format: ${plan.mask} (e.g. ${plan.example}).`,
         };
@@ -1029,8 +1029,8 @@ export function validatePhoneNumberStrict(
         callingCode: plan.callingCode,
         rawInput,
         cleanNationalDigits: nationalDigits,
-        e164Formatted: `${plan.callingCode} ${nationalDigits}`,
-        displayFormatted: `${plan.callingCode} ${formattedLocal}`,
+        e164Formatted: `${plan.callingCode}${nationalDigits}`,
+        displayFormatted: `${plan.callingCode}${formattedLocal}`,
     };
 }
 

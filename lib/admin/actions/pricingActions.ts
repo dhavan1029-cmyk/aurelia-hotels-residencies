@@ -127,3 +127,69 @@ export async function updateCategoryYieldAction(
     }
 }
 
+export interface CreateRateRulePayload {
+    sanctuaryId: string;
+    accommodationId: string;
+    name: string;
+    startDate: string;
+    endDate: string;
+    multiplier: number;
+    fixedOverridePrice: number | null;
+    minimumStayNights: number;
+    closedForArrival: boolean;
+    closedForDeparture: boolean;
+    sovereignKeyDiscount: number;
+    isActive: boolean;
+}
+
+export async function createRateRuleAction(payload: CreateRateRulePayload) {
+    try {
+        const user = await getAuthenticatedUser();
+        // if (!user || (user.role !== 'STAFF' && user.role !== 'SUPER_ADMIN')) {
+        //     return {
+        //         success: false,
+        //         message: 'Unauthorized: Staff clearance required.',
+        //     };
+        // }
+
+        const start = new Date(`${payload.startDate}T00:00:00.000Z`);
+        const end = new Date(`${payload.endDate}T23:59:59.999Z`);
+
+        if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start >= end) {
+            return {
+                success: false,
+                message: 'Invalid date range selected.',
+            };
+        }
+
+        const rule = await prisma.rateRule.create({
+            data: {
+                sanctuaryId: payload.sanctuaryId,
+                accommodationId: payload.accommodationId,
+                name: payload.name,
+                startDate: start,
+                endDate: end,
+                multiplier: payload.multiplier,
+                fixedOverridePrice: payload.fixedOverridePrice,
+                minimumStayNights: payload.minimumStayNights,
+                closedForArrival: payload.closedForArrival,
+                closedForDeparture: payload.closedForDeparture,
+                sovereignKeyDiscount: payload.sovereignKeyDiscount,
+                isActive: payload.isActive,
+            },
+        });
+
+        revalidatePath('/dashboard/pricing');
+
+        return {
+            success: true,
+            ruleId: rule.id,
+        };
+    } catch (error) {
+        console.error('createRateRuleAction error:', error);
+        return {
+            success: false,
+            message: 'Unable to save rate rule. Please try again.',
+        };
+    }
+}

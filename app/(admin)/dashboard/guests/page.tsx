@@ -17,6 +17,7 @@ import {
     PatronBookingHistoryItem,
 } from '@/components/admin/guests/PatronDossierInspector';
 import { GuestCrmInteractiveCoordinator } from '@/components/admin/guests/GuestCrmInteractiveCoordinator';
+import type { MajordomoStaffOption } from '@/components/admin/guests/RegisterPatronDrawer';
 
 const PAGE_SIZE = 10;
 
@@ -98,6 +99,14 @@ export default async function GuestsDirectoryPage({
 
     const sanctuaryName = sanctuary?.name || 'Aurelia Sanctuary Positano';
     const sanctuaryCode = sanctuary?.code || 'POS-01';
+
+    const majordomos: MajordomoStaffOption[] = staffMembers.map(function (s) {
+        return {
+            id: s.id,
+            name: s.name,
+            roleTag: s.role,
+        };
+    });
 
     // Build normalized patron records
     const allNormalized = patrons.map(function (user) {
@@ -333,6 +342,7 @@ export default async function GuestsDirectoryPage({
                 lastSyncedDisplay={lastSyncedDisplay}
                 metrics={kpiMetrics}
                 exportRows={exportRows}
+                majordomos={majordomos}
             />
 
             <GuestCrmFilterBar
@@ -363,3 +373,4 @@ export default async function GuestsDirectoryPage({
         </main>
     );
 }
+

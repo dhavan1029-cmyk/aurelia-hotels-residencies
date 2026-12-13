@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { parseISODate, toISODate } from '@/components/hotel/DateRangeCalendar';
+import { parseISODate, toISODate } from '@/components/ui/DateRangeCalendar';
 
 export interface SingleDateCalendarProps {
     isOpen: boolean;

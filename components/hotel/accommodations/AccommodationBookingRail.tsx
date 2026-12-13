@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
-import DateRangeCalendar, { calculateNights } from '../DateRangeCalendar';
+import DateRangeCalendar, { calculateNights } from '../../ui/DateRangeCalendar';
 import type { AccommodationRateBreakdown } from '../types/accommodations';
 
 function formatDateDisplay(isoString: string | null): string {

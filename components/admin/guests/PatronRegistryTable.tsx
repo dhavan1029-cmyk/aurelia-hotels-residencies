@@ -155,7 +155,7 @@ export function PatronRegistryTable({
                                     className={`cursor-pointer transition-colors ${
                                         isSelected
                                             ? 'bg-[#f6f3ee] border-l-2 border-l-[#8e763b]'
-                                            : 'bg-[#fcf9f4] hover:bg-white'
+                                            : 'bg-white hover:bg-[#f6f3ee]'
                                     }`}
                                 >
                                     {/* Patron Name & Sovereign Key */}

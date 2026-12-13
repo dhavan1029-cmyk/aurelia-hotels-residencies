@@ -1,6 +1,10 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
+import {
+    RegisterPatronDrawer,
+    type MajordomoStaffOption,
+} from './RegisterPatronDrawer';
 
 export interface GuestCrmExportRow {
     sovereignKeyNumber: string;
@@ -16,13 +20,15 @@ export interface GuestCrmExportRow {
 
 export interface GuestCrmHeaderActionsProps {
     exportRows: GuestCrmExportRow[];
-    onOpenRegisterModal?: () => void;
+    majordomos?: MajordomoStaffOption[];
 }
 
 export function GuestCrmHeaderActions({
     exportRows,
-    onOpenRegisterModal,
+    majordomos = [],
 }: GuestCrmHeaderActionsProps) {
+    const [isRegisterOpen, setIsRegisterOpen] = useState(false);
+
     function handleExportCsv() {
         const headers = [
             'Sovereign Key',
@@ -67,23 +73,31 @@ export function GuestCrmHeaderActions({
     }
 
     return (
-        <div className="flex flex-wrap items-center gap-3 print:hidden">
-            <button
-                type="button"
-                onClick={handleExportCsv}
-                className="px-4 py-2.5 border border-[#ded9ce] bg-white text-[10.5px] font-mono uppercase tracking-[0.14em] text-[#1f1e1d] hover:border-[#1f1e1d] transition-colors"
-            >
-                Export Registry CSV
-            </button>
+        <>
+            <div className="flex flex-wrap items-center gap-3 print:hidden">
+                <button
+                    type="button"
+                    onClick={handleExportCsv}
+                    className="px-4 py-2.5 border border-[#ded9ce] bg-white text-[10.5px] font-mono uppercase tracking-[0.14em] text-[#1f1e1d] hover:border-[#1f1e1d] transition-colors cursor-pointer"
+                >
+                    Export Registry CSV
+                </button>
 
-            <button
-                type="button"
-                onClick={onOpenRegisterModal}
-                className="px-5 py-2.5 bg-[#1f1e1d] text-[#fcf9f4] text-[10.5px] font-mono uppercase tracking-[0.14em] hover:bg-[#33312f] transition-colors"
-            >
-                + Register Patron
-            </button>
-        </div>
+                <button
+                    type="button"
+                    onClick={() => setIsRegisterOpen(true)}
+                    className="px-5 py-2.5 bg-[#1f1e1d] text-[#fcf9f4] text-[10.5px] font-mono uppercase tracking-[0.14em] hover:bg-[#33312f] transition-colors cursor-pointer"
+                >
+                    + Register Patron
+                </button>
+            </div>
+
+            <RegisterPatronDrawer
+                isOpen={isRegisterOpen}
+                onClose={() => setIsRegisterOpen(false)}
+                majordomos={majordomos}
+            />
+        </>
     );
 }
 
