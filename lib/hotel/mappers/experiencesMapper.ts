@@ -47,6 +47,7 @@ export interface SanctuaryArrivalGuideJson {
 
 export interface ExperienceMediaDataJson {
     imageUrl?: string;
+    heroImage?: string;
     imageAlt?: string;
     badgePrimary?: string;
     badgeSecondary?: string;
@@ -95,6 +96,7 @@ export interface DiningVenueMediaDataJson {
     badgeLabel?: string;
     subBadgeLabel?: string;
     imageUrl?: string;
+    heroImage?: string;
     imageAlt?: string;
     cuisineSubtitle?: string;
     narrative?: string;
@@ -293,7 +295,7 @@ export function mapDiningVenueToViewModel(
         badgeLabel: media.badgeLabel || (venue.michelinStars ? `${venue.michelinStars === 3 ? 'THREE' : venue.michelinStars === 2 ? 'TWO' : 'ONE'} MICHELIN STAR${venue.michelinStars > 1 ? 'S' : ''}` : undefined),
         michelinStars: venue.michelinStars || undefined,
         subBadgeLabel: media.subBadgeLabel || undefined,
-        imageUrl: media.imageUrl || '/images/dining/il-belvedere-cliffside.jpg',
+        imageUrl: media.imageUrl || media.heroImage || '/images/dining/il-belvedere-cliffside.jpg',
         imageAlt: media.imageAlt || venue.name,
         cuisineSubtitle: media.cuisineSubtitle || venue.cuisineType.toUpperCase(),
         name: venue.name,
@@ -343,7 +345,7 @@ export function mapExperienceToSignatureEncounter(
         id: experience.id,
         slug: experience.slug,
         badgeCategory: media.badgeCategory || experience.category.toUpperCase().replace(/-/g, ' '),
-        imageUrl: media.imageUrl || '/images/experiences/roman-caldarium-bath.jpg',
+        imageUrl: media.imageUrl || media.heroImage || '/experiencesAndDiningVenues/observatory.png',
         imageAlt: media.imageAlt || experience.title,
         priceFormatted,
         priceUnit: media.priceUnit || 'PER GUEST',

@@ -19,10 +19,10 @@ export function Navbar() {
 
                 {/* Desktop Navigation */}
                 <nav className="hidden md:flex items-center gap-8 text-[12px] uppercase tracking-widest font-sans text-[#2f2e2c]">
-                    <Link href="/accommodations" className={`transition-colors p-1 ${pathname.includes('/accommodations') ? 'font-semibold text-black bg-black/20' : 'hover:text-[#8e763b]'}`}>
+                    <Link href="/accommodations?sanctuary=positano" className={`transition-colors p-1 ${pathname.includes('/accommodations') ? 'font-semibold text-black bg-black/20' : 'hover:text-[#8e763b]'}`}>
                         Accommodations
                     </Link>
-                    <Link href="/experiences" className={`transition-colors ${pathname.includes('/experiences') ? 'font-semibold text-black bg-black/20 p-1' : 'hover:text-[#8e763b]'}`}>
+                    <Link href="/experiences?sanctuary=positano" className={`transition-colors ${pathname.includes('/experiences') ? 'font-semibold text-black bg-black/20 p-1' : 'hover:text-[#8e763b]'}`}>
                         Gastronomy & Spa
                     </Link>
                     <Link href="/heritage" className={`transition-colors ${pathname.includes('/heritage') ? 'font-semibold text-black bg-black/20 p-1' : 'hover:text-[#8e763b]'}`}>

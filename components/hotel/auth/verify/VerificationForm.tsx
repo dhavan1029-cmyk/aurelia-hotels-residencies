@@ -8,6 +8,7 @@ import { ResendCountdownTimer } from './ResendCountdownTimer';
 import { VerificationPageData } from './VerificationHeader';
 import { verifyOtp } from '@/lib/hotel/actions/auth';
 import { verifyRegisterOtpAction } from '@/lib/hotel/actions/register';
+import { verifyCheckoutOtpAction } from '@/lib/hotel/actions/checkout';
 
 export interface VerificationFormProps {
     data: VerificationPageData['verificationForm'];
@@ -24,12 +25,18 @@ export function VerificationForm({
     const {
         passkeyButtonLabel,
         passkeySubLabel,
-        submitButtonLabel
+        submitButtonLabel,
     } = data;
 
     const router = useRouter();
     const searchParams = useSearchParams();
+    const isCheckoutMode = searchParams.get('mode') === 'checkout'
     const isRegisterMode = searchParams.get('mode') === 'register';
+    const rawRedirect = searchParams.get('redirect');
+    const safeRedirectTarget =
+        rawRedirect && rawRedirect.startsWith('/') && !rawRedirect.startsWith('//')
+            ? rawRedirect
+            : null;
 
     const [cipherCode, setCipherCode] = useState<string>('');
     const [isVerifying, setIsVerifying] = useState<boolean>(false);
@@ -45,34 +52,43 @@ export function VerificationForm({
 
         try {
             // Mode-sensitive dispatch: Registration vs. Login
-            const res = isRegisterMode
-                ? await verifyRegisterOtpAction(codeToVerify)
-                : await verifyOtp(codeToVerify);
+            const res = 
+                isRegisterMode ? await verifyRegisterOtpAction(codeToVerify) : isCheckoutMode ? await verifyCheckoutOtpAction(codeToVerify) : await verifyOtp(codeToVerify);
 
             if (res.success) {
-                setCipherCode('');
-                setError('')
-                if (isRegisterMode && res.sovereignKeyNumber) {
-                    // Registration success: redirect to the induction welcome screen
-                    const folioParam = encodeURIComponent(res.sovereignKeyNumber);
-                    router.push(`/register/welcome?folio=${folioParam}`);
-                } else {
-                    // Standard login success: redirect to guest profile
-                    router.push('/profile');
+
+                // 1. Auth / Register OTP flow (VerifyOtpResult)
+                if ('role' in res && (res.role === 'STAFF' || res.role === 'SUPER_ADMIN')) {
+                    router.push('/dashboard');
+                    return;
                 }
-            } else {
-                if (res.expired) {
-                    setIsExpired(true);
-                    setCipherCode('');
+
+                // 2. Checkout OTP flow (ConfirmReservationActionResult)
+                if ('redirectUrl' in res && res.redirectUrl) {
+                    router.push(res.redirectUrl);
+                    return;
                 }
-                setError(
-                    res.message ||
-                    'Cryptographic token rejected. Please verify the 6-digit cipher or contact your Majordomo.'
-                );
+            
+                if ('sovereignKeyNumber' in res && res.sovereignKeyNumber && isRegisterMode) {
+                    router.push(`/register/welcome?folio=${encodeURIComponent(res.sovereignKeyNumber)}`);
+                    return;
+                }
+            
+                router.push('/profile');
+                return;
             }
+
+            // Error branch
+            if ('expired' in res && res.expired) {
+                setIsExpired(true);
+                setCipherCode('');
+            }
+            setError(res.message || 'Verification failed. Please try again.');
         } catch (err: unknown) {
             console.error('Error during OTP verification:', err);
-            setError('A transmission error occurred. Please verify your connection or request a fresh token.');
+            setError(
+                'A transmission error occurred. Please verify your connection or request a fresh token.'
+            );
         } finally {
             setIsVerifying(false);
         }
@@ -99,7 +115,7 @@ export function VerificationForm({
     return (
         <form
             onSubmit={handleSubmit}
-            className={`w-full max-w-lg mx-auto space-y-6 select-none ${className}`}
+            className={`w-full space-y-6 select-none ${className}`}
         >
             {/* 1. EDITORIAL LUXURY ERROR / ADVISORY NOTIFICATION */}
             {error && (
@@ -150,7 +166,9 @@ export function VerificationForm({
                     label={passkeyButtonLabel}
                     subLabel={passkeySubLabel}
                     onSuccess={() =>
-                        router.push('/profile?verified=true&biometric=fido2')
+                        router.push(
+                            safeRedirectTarget || '/profile?verified=true&biometric=fido2'
+                        )
                     }
                 />
             )}
@@ -167,12 +185,11 @@ export function VerificationForm({
                 }}
             />
 
-
             {/* 5. PRIMARY SUBMISSION CTA BUTTON */}
             <button
                 type="submit"
                 disabled={isVerifying || !isComplete}
-                className="w-full inline-flex items-center justify-center gap-2.5 px-6 py-4 rounded-xl bg-[#1f1e1d] hover:bg-[#343230] text-white font-sans text-xs font-semibold uppercase tracking-[0.24em] transition-all shadow-md active:translate-y-0.5 disabled:opacity-40 disabled:cursor-not-allowed group cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-2.5 px-6 py-4 bg-[#1f1e1d] hover:bg-[#343230] text-white font-sans text-xs font-semibold uppercase tracking-[0.24em] transition-all shadow-md active:translate-y-0.5 disabled:opacity-40 disabled:cursor-not-allowed group cursor-pointer"
             >
                 {isVerifying ? (
                     <>
@@ -184,7 +201,7 @@ export function VerificationForm({
                         <span>
                             {isRegisterMode
                                 ? 'RATIFY & SEAL SOVEREIGN FOLIO'
-                                : (submitButtonLabel || 'AUTHENTICATE & ENTER SANCTUARY')}
+                                : submitButtonLabel || 'AUTHENTICATE & ENTER SANCTUARY'}
                         </span>
                         <span className="transform transition-transform duration-300 group-hover:translate-x-1 font-normal">
                             →
@@ -210,3 +227,4 @@ export function VerificationForm({
         </form>
     );
 }
+

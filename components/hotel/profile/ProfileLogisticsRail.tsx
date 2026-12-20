@@ -49,88 +49,6 @@ export interface ProfileLogisticsData {
 	archiveItems: HistoricalStayArchiveItem[];
 }
 
-export const profileLogisticsDefaultData: ProfileLogisticsData = {
-	nextSanctuary: {
-		countdownBadge: 'T - 4 DAYS • CONFIRMED',
-		sanctuaryName: 'Aurelia Sanctuary Positano',
-		enclaveLocation: 'Amalfi Coastline • Cliffside Portico',
-		suiteName: 'Villa Il Sogno',
-		roomUnit: 'Master Ocean Suite 402',
-		dateRangeDisplay: 'Sept 28 — Oct 05, 2025',
-		nightsCount: 7,
-		logistics: [
-			{
-				id: 'chauffeur',
-				label: 'AIRPORT & HELIPAD CHAUFFEUR',
-				value: 'Mercedes-Maybach S680 from Naples (NAP) or Capri Slip',
-				statusBadge: 'COORDINATED',
-				iconType: 'chauffeur',
-			},
-			{
-				id: 'keyless',
-				label: 'SANCTUARY ACCESS KEY',
-				value: 'Biometric NFC Keyless Folio Active on Sovereign App',
-				statusBadge: 'AUTHORIZED',
-				iconType: 'keyless',
-			},
-			{
-				id: 'luggage',
-				label: 'LUGGAGE PRE-FORWARDING',
-				value: '6 Registered Trunks Received & Unpacked by Attendants',
-				statusBadge: 'IN SANCTUARY',
-				iconType: 'luggage',
-			},
-		],
-		itineraryHref: '/confirmation?bookingRef=AUR-8911-POS',
-	},
-
-	companions: [
-		{
-			id: 'comp-arthur',
-			fullName: 'Lord Arthur Beaumont',
-			relationshipTag: 'SPOUSE • VERIFIED SOVEREIGN GUEST',
-			clearanceLevel: 'Full Villa Access & Thermal Spa Privileges',
-			avatarUrl: '/limestone-villa.png',
-			avatarAlt: 'Portrait of verified companion Lord Arthur Beaumont',
-		},
-		{
-			id: 'comp-elena',
-			fullName: 'Elena Rossi',
-			relationshipTag: 'PERSONAL ATTACHÉ & PRIVATE VALET',
-			clearanceLevel: 'Ground Staff & Service Antechamber Clearance',
-			avatarUrl: '/garden-pavillion.png',
-			avatarAlt: 'Portrait of registered valet Elena Rossi',
-		},
-	],
-	
-	archiveItems: [
-		{
-			id: 'stay-st-moritz',
-			sanctuaryName: 'Aurelia St. Moritz Engadin',
-			chamberName: 'Chalet Alta Glacier Suite',
-			dateDisplay: 'March 14 — 21, 2025',
-			folioCode: 'AUR-2025-STM-8801',
-			pdfDownloadUrl: '#',
-		},
-		{
-			id: 'stay-kyoto',
-			sanctuaryName: 'Aurelia Higashiyama Kyoto',
-			chamberName: 'Suian Bamboo Onsen Pavilion',
-			dateDisplay: 'November 02 — 09, 2024',
-			folioCode: 'AUR-2024-KYO-4912',
-			pdfDownloadUrl: '#',
-		},
-		{
-			id: 'stay-paris',
-			sanctuaryName: 'Aurelia Paris Vendôme',
-			chamberName: 'Penthouse Mansard Suite',
-			dateDisplay: 'June 18 — 24, 2024',
-			folioCode: 'AUR-2024-PAR-1109',
-			pdfDownloadUrl: '#',
-		},
-	],
-};
-
 export interface ProfileLogisticsData {
     nextSanctuary: NextSanctuaryReservation | null;
     nextExperience?: NextSanctuaryReservation | null;
@@ -364,7 +282,7 @@ export function NextSanctuaryCard({
 
 
 export interface ProfileLogisticsRailProps {
-	data?: ProfileLogisticsData;
+	data: ProfileLogisticsData;
 	className?: string;
 	onTransmitToMajordomo?: () => void;
 	onAddCompanion?: () => void;
@@ -372,7 +290,7 @@ export interface ProfileLogisticsRailProps {
 }
 
 export function ProfileLogisticsRail({
-	data = profileLogisticsDefaultData,
+	data,
 	className = '',
 	onTransmitToMajordomo,
 	onAddCompanion,

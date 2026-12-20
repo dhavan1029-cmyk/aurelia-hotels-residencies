@@ -169,6 +169,7 @@ export async function HomePage({ searchParams }: HomePageProps = {}) {
                 orderBy: {
                     basePriceNightly: 'desc',
                 },
+                take: 2
             }),
         ]);
 
@@ -350,6 +351,7 @@ export async function HomePage({ searchParams }: HomePageProps = {}) {
             {/* ========================================================================= */}
             <div className="relative -mt-10 sm:-mt-14 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full z-20">
                 <BookingBar
+                    preselectedSanctuary={rawSanctuaryParam}
                     defaultCheckIn={defaultCheckInDate}
                     defaultCheckOut={defaultCheckOutDate}
                     defaultGuests={defaultGuestsCount}

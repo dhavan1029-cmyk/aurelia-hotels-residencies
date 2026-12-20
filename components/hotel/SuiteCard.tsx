@@ -150,10 +150,10 @@ export function SuiteCard({
     const resolvedSpecs = specsText || metaEyebrow;
     const resolvedPrivilegeNotice = privilegeNotice || (privileges.length > 0 ? privileges[0].title : undefined);
     const activePillTags = pillTags.length > 0 ? pillTags : sensoryBadges;
-
     // -------------------------------------------------------------------------
     // VARIANT 1: MASTER FEATURED HORIZONTAL BENTO (Top Azure Ocean Suite)
     // -------------------------------------------------------------------------
+
     if (variant === 'master-featured' || variant === 'featured') {
         return (
             <article
@@ -162,7 +162,7 @@ export function SuiteCard({
                 {/* Left 7 Columns: Media Container with Badges, Valet Banner & Photo Counter */}
                 <div className="lg:col-span-7 relative min-h-95 sm:min-h-115 lg:min-h-125 bg-[#eeeae2] overflow-hidden group">
                     <Image
-                        src={heroImageUrl}
+                        src={`/accommodations${heroImageUrl}`}
                         alt={name}
                         fill
                         priority
@@ -339,7 +339,7 @@ export function SuiteCard({
                 {/* Media Image with Badges, Feature Overlay & Embedded Price Tag */}
                 <div className="relative aspect-16/10 sm:aspect-16/10.5 w-full bg-[#eeeae2] overflow-hidden">
                     <Image
-                        src={heroImageUrl}
+                        src={`/accommodations${heroImageUrl}`}
                         alt={name}
                         fill
                         sizes="(max-width: 768px) 100vw, 50vw"
@@ -376,7 +376,7 @@ export function SuiteCard({
                             </div>
                         ) : resolvedPrivilegeNotice ? (
                             <div className="inline-flex items-center gap-1.5 px-2.5 py-1 -md bg-black/60 backdrop-blur-md text-[10px] font-sans font-medium text-white/95">
-                                <span className="w-1.5 h-1.5 -full bg-[#bfa76f]" />
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#bfa76f]" />
                                 <span className="truncate max-w-42.5">{resolvedPrivilegeNotice}</span>
                             </div>
                         ) : null}
@@ -447,7 +447,7 @@ export function SuiteCard({
             {/* Bottom Actions Row */}
             <div className="px-6 pb-6 pt-3 flex items-center justify-between gap-3 border-t border-[#f2ede4] mt-2">
                 <Link
-                    href={`/checkout?accommodation=${slug || id}`}
+                    href={`/checkout?accommodation=${slug || id}&checkInDate=${checkInDate}&checkOutDate=${checkOutDate}&nightsCount=${nightsCount}&guestsCount=${guestsCount}`}
                     onClick={onPrimaryAction}
                     className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-3 bg-[#1f1e1d] hover:bg-[#343230] text-white font-sans text-[10px] font-semibold uppercase tracking-[0.2em] -xl transition-all duration-200 shadow-sm text-center"
                 >

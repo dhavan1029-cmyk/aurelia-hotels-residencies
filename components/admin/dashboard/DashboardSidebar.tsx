@@ -3,7 +3,8 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { logoutUser } from '@/lib/hotel/actions/auth';
 
 export interface DashboardNavItem {
     label: string;
@@ -30,7 +31,9 @@ export function DashboardSidebar({
     housekeepingAlertsCount,
 }: DashboardSidebarProps) {
     const pathname = usePathname();
+    const router = useRouter();
     const [mobileOpen, setMobileOpen] = useState(false);
+    const [isLoggingOut, setIsLoggingOut] = useState(false);
 
     const navItems: DashboardNavItem[] = [
         {
@@ -88,6 +91,25 @@ export function DashboardSidebar({
             return pathname === '/dashboard';
         }
         return pathname.startsWith(href);
+    }
+
+    async function handleAdminLogout() {
+        if (isLoggingOut) return;
+        setIsLoggingOut(true);
+
+        try {
+            const result = await logoutUser();
+            if (result.success) {
+                setMobileOpen(false);
+                router.push('/login');
+                router.refresh();
+            } else {
+                setIsLoggingOut(false);
+            }
+        } catch (error) {
+            console.error('Admin logout error:', error);
+            setIsLoggingOut(false);
+        }
     }
 
     function renderNavLink(item: DashboardNavItem) {
@@ -213,9 +235,9 @@ export function DashboardSidebar({
                     </nav>
                 </div>
 
-                {/* Bottom Staff & Return to Guest Site */}
-                <div className="p-4 border-t border-[#2e2c29] space-y-3 bg-[#181716]">
-                    <div className="flex items-center gap-3 px-2">
+                {/* Bottom Staff, Return to Guest Site & Sign Out */}
+                <div className="p-4 border-t border-[#2e2c29] space-y-2.5 bg-[#181716]">
+                    <div className="flex items-center gap-3 px-2 pb-1">
                         <div className="w-8 h-8 bg-[#2a2826] border border-[#3a3733] text-[#fcf9f4] flex items-center justify-center font-serif text-xs shrink-0">
                             {initials || 'MB'}
                         </div>
@@ -235,6 +257,15 @@ export function DashboardSidebar({
                     >
                         &larr; Guest Sanctuary
                     </Link>
+
+                    <button
+                        type="button"
+                        onClick={handleAdminLogout}
+                        disabled={isLoggingOut}
+                        className="block w-full text-center py-2 border border-[#3a3733] bg-[#181716] text-[10px] font-mono uppercase tracking-[0.14em] text-[#a8a298] hover:bg-[#bfa76f] hover:text-[#181716] hover:border-[#bfa76f] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                        {isLoggingOut ? 'Ending Session...' : 'Sign Out'}
+                    </button>
                 </div>
             </aside>
         </>
@@ -242,4 +273,3 @@ export function DashboardSidebar({
 }
 
 export default DashboardSidebar;
-

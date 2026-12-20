@@ -28,9 +28,6 @@ export interface SanctuaryEnclaveCoordinates {
 export interface DedicatedConciergeDesk {
     title: string;
     subtitle: string;
-    liaisonName: string;
-    liaisonRole: string;
-    liaisonAvatarUrl: string;
     directHotlineDisplay: string;
     directHotlineTel: string;
     secureEmail: string;
@@ -49,67 +46,8 @@ export interface ArrivalCoordinatesData {
     googleMapsDirectionsUrl: string;
 }
 
-export const arrivalCoordinatesDefaultData: ArrivalCoordinatesData = {
-    sectionEyebrow: 'ENCLAVE ACCESS & LIAISON',
-    heading: 'Geographic Coordinates & Arrival Protocol',
-    subheading: 'Accessing the sanctuary via maritime tender, private heliport, or executive motorcoach.',
-    coordinates: {
-        estateName: 'Aurelia Sanctuary Estate',
-        streetAddress: 'Private Sanctuary Road',
-        locality: 'Coastal Region',
-        postalCode: '00000',
-        country: 'Europe',
-        latitude: '0°0\'0"N',
-        longitude: '0°0\'0"E',
-        elevation: 'Sea Level',
-        marineVhfChannel: 'VHF Ch. 74 (Aurelia Water Gate)',
-        satelliteMapImageUrl: '/images/maps/positano-enclave-satellite.jpg',
-        satelliteMapAlt: 'Satellite architectural map of the sanctuary enclave',
-    },
-    transitMethods: [
-        {
-            id: 'marine-tender',
-            title: 'Private Riva Maritime Slipway',
-            distanceOrHorizon: 'Direct Harbor Transit',
-            description: 'Direct deep-water private tender pontoon. Luggage valet boarding at slipway level.',
-            badge: 'RECOMMENDED',
-            iconType: 'marine',
-        },
-        {
-            id: 'heliport-transit',
-            title: 'Estate Panoramic Heliport',
-            distanceOrHorizon: 'Direct Air Clearance',
-            description: 'Private clifftop landing clearance followed by dedicated chauffeur transfer.',
-            badge: 'VIP HELIPAD',
-            iconType: 'heliport',
-        },
-        {
-            id: 'airport-chauffeur',
-            title: 'Executive Chauffeur Transfer',
-            distanceOrHorizon: 'Direct Motorcoach',
-            description: 'Mercedes-Maybach or V-Class direct from airport terminal or private hangar.',
-            badge: 'PRIVATE FLEET',
-            iconType: 'chauffeur',
-        },
-    ],
-    conciergeDesk: {
-        title: '24-Hour Residential Concierge Desk',
-        subtitle: 'Direct encrypted line for immediate itinerary calibrations, dining, and harbor transfers.',
-        liaisonName: 'Head Majordomo On Duty',
-        liaisonRole: 'Head Majordomo & Portico Liaison',
-        liaisonAvatarUrl: '/garden-pavillion.png',
-        directHotlineDisplay: '+39 089 875 000',
-        directHotlineTel: '+39089875000',
-        secureEmail: 'concierge@aureliahotels.com',
-        hoursNotice: 'Continuous standing watch across all European & Atlantic timezones.',
-        encryptionBadge: '256-BIT ENCRYPTED CONCIERGE HOTLINE',
-    },
-    downloadDirectionsPdfUrl: '#',
-    googleMapsDirectionsUrl: '#',
-};
-
 export interface ArrivalCoordinatesAndConciergeProps {
-    data?: ArrivalCoordinatesData;
+    data: ArrivalCoordinatesData;
     onCallConcierge?: () => void;
     onEmailConcierge?: () => void;
     onDownloadDirections?: () => void;
@@ -118,7 +56,7 @@ export interface ArrivalCoordinatesAndConciergeProps {
 }
 
 export function ArrivalCoordinatesAndConciergeSection({
-    data = arrivalCoordinatesDefaultData,
+    data,
     className = '',
 }: ArrivalCoordinatesAndConciergeProps) {
     const {
@@ -133,7 +71,7 @@ export function ArrivalCoordinatesAndConciergeSection({
     } = data;
 
     const handleCallConcierge = () => {
-        console.log(`Connecting hotline to ${conciergeDesk.liaisonName}`);
+        console.log(`Connecting hotline`);
     };
 
     const handleEmailConcierge = () => {
@@ -316,7 +254,7 @@ export function ArrivalCoordinatesAndConciergeSection({
                             </p>
 
                             {/* Assigned Head Majordomo Profile */}
-                            <div className="mt-6 p-4 -2xl bg-[#2a2826] border border-[#44403a] flex items-center gap-3.5 shadow-sm">
+                            {/* <div className="mt-6 p-4 -2xl bg-[#2a2826] border border-[#44403a] flex items-center gap-3.5 shadow-sm">
                                 <div className="relative w-12 h-12 rounded-full overflow-hidden border border-[#bfa76f] bg-[#1f1e1d] shrink-0">
                                     {conciergeDesk.liaisonAvatarUrl ? (
                                         <Image
@@ -343,7 +281,7 @@ export function ArrivalCoordinatesAndConciergeSection({
                                         {conciergeDesk.liaisonRole}
                                     </span>
                                 </div>
-                            </div>
+                            </div> */}
 
                             {/* Hotline & Email Contact Buttons */}
                             <div className="mt-6 space-y-3">

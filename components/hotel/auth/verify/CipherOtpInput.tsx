@@ -85,7 +85,7 @@ export function CipherOtpInput({
                     return (
                         <div
                             key={index}
-                            className={`relative aspect-square sm:aspect-4/5 rounded-xl flex items-center justify-center border transition-all duration-200 ${
+                            className={`relative aspect-square sm:aspect-4/5 rounded-lg flex items-center justify-center border transition-all duration-200 ${
                                 isFocused
                                     ? 'bg-white border-[#8e763b] ring-2 ring-[#8e763b]/20 shadow-xs'
                                     : digit

@@ -141,7 +141,7 @@ function VenueCard({
                 <div className="relative w-full h-70 sm:h-85 bg-[#1f1e1d] overflow-hidden">
                     {venue.imageUrl ? (
                         <Image
-                            src={venue.imageUrl}
+                            src={`/experiencesAndDiningVenues${venue.imageUrl}`}
                             alt={venue.imageAlt || venue.name}
                             fill
                             sizes={isPrimary ? '(max-width: 1024px) 100vw, 58vw' : '(max-width: 1024px) 100vw, 42vw'}

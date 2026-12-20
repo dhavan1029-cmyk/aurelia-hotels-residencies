@@ -90,6 +90,18 @@ function formatSpecs(acc: AccommodationWithSanctuary): string {
     ].join(' • ');
 }
 
+function normalizeImagePath(path: string): string {
+    if (!path) {
+        return '/accommodations/limestone-villa.png';
+    }
+
+    const filename = path.split('/').pop();
+
+    return filename
+        ? `/accommodations/${filename}`
+        : '/accommodations/limestone-villa.png';
+}
+
 // ============================================================================
 // 3. SINGLE ENTITY MAPPER (AccommodationCategory -> SuiteCardProps)
 // ============================================================================
@@ -263,11 +275,9 @@ export function mapAccommodationCategoryToSuiteCard(
                 : undefined,
         specsText: formatSpecs(accommodation),
 
-        heroImageUrl: getString(
-            media,
-            'heroImage',
-            '/limestone-villa.png',
-        ),
+        heroImageUrl:
+            getString(media, 'heroImage', '/limestone-villa.png')
+        ,
         photoCount,
 
         privilegeNotice,

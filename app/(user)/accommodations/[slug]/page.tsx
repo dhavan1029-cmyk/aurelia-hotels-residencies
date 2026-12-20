@@ -1,6 +1,5 @@
 import { notFound } from 'next/navigation';
 import { AccommodationDetailsPage } from '@/components/pages/hotel/AccommodationDetails';
-import type { AccommodationBookingContext } from '@/lib/hotel/mappers/AccommodationDetailsMapper';
 
 export interface AccommodationDetailsPageProps {
     params: Promise<{ slug: string }>;

@@ -2,7 +2,7 @@
 
 import React, { useState, useRef } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
     RegisterIdentityAndSecuritySection,
     RegisterIdentityValues,
@@ -26,6 +26,8 @@ export function RegisterEnrollmentFormCoordinator({
     className = '',
 }: RegisterEnrollmentFormCoordinatorProps) {
     const router = useRouter();
+    const searchParams = useSearchParams();
+    const redirectTarget = searchParams.get('redirect');
 
     const [identityValues, setIdentityValues] = useState<RegisterIdentityValues>(DEFAULT_IDENTITY_VALUES);
     const [sensoryValues, setSensoryValues] = useState<RegisterSensoryAndTokenValues>(DEFAULT_SENSORY_AND_TOKEN_VALUES);
@@ -38,6 +40,14 @@ export function RegisterEnrollmentFormCoordinator({
 
     // Ref to anchor the bottom CTA error banner
     const bottomErrorRef = useRef<HTMLDivElement>(null);
+
+    const loginHref = redirectTarget
+        ? `/login?redirect=${encodeURIComponent(redirectTarget)}`
+        : '/login';
+
+    const duplicateLoginHref = redirectTarget
+        ? `/login?email=${encodeURIComponent(identityValues.email.trim())}&redirect=${encodeURIComponent(redirectTarget)}`
+        : `/login?email=${encodeURIComponent(identityValues.email.trim())}`;
 
     async function handleMasterSubmit() {
         setIsSubmitting(true);
@@ -90,8 +100,11 @@ export function RegisterEnrollmentFormCoordinator({
             return;
         }
 
-        // Seamless transition to the OTP verification screen
-        router.push('/verify?mode=register');
+        // Seamless transition to the OTP verification screen, preserving redirect if present
+        const verifyUrl = redirectTarget
+            ? `/verify?mode=register&redirect=${encodeURIComponent(redirectTarget)}`
+            : '/verify?mode=register';
+        router.push(verifyUrl);
         setIsSubmitting(false);
     }
 
@@ -110,7 +123,7 @@ export function RegisterEnrollmentFormCoordinator({
                     <div className="text-xs font-sans text-[#78756d]">
                         <span>Already hold an active folio? </span>
                         <Link
-                            href="/login"
+                            href={loginHref}
                             className="font-semibold text-[#1f1e1d] hover:text-[#8e763b] underline transition-colors"
                         >
                             Sign In →
@@ -157,7 +170,7 @@ export function RegisterEnrollmentFormCoordinator({
                                 Would you like to authenticate to your existing folio?
                             </span>
                             <Link
-                                href={`/login?email=${encodeURIComponent(identityValues.email.trim())}`}
+                                href={duplicateLoginHref}
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-rose-300 text-rose-900 hover:bg-rose-100 font-sans text-[10px] font-semibold uppercase tracking-wider transition-colors shadow-2xs"
                             >
                                 <span>Sign In to Portal</span>

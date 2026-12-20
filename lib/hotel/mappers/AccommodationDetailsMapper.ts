@@ -603,10 +603,6 @@ function mapRateBreakdown(
     accommodation: AccommodationCategoryWithRoomUnits,
     bookingContext?: BasicAccommodationBookingParams,
 ): AccommodationRateBreakdown {
-    const nights = Math.max(
-        accommodation.minStayNights,
-        bookingContext?.nightsCount ?? accommodation.minStayNights,
-    );
 
     const guests = Math.min(
         accommodation.maxOccupancy,
@@ -619,6 +615,7 @@ function mapRateBreakdown(
     const checkIn = bookingContext?.checkInDate ?? `${year}-${month}-${date}`;
     const checkOut = bookingContext?.checkOutDate ?? `${year}-${month + 1}-${date}`;
 
+
     return {
         baseRateNightly: accommodation.basePriceNightly,
         currency: accommodation.currency,
@@ -627,7 +624,7 @@ function mapRateBreakdown(
         ),
         checkInDate: checkIn,
         checkOutDate: checkOut,
-        nightsCount: nights || calculateNights(checkIn, checkOut),
+        nightsCount: calculateNights(checkIn, checkOut) || accommodation.minStayNights,
         guestsCount: guests || 2,
         maxGuests: accommodation.maxOccupancy,
         vatRatePercentage: accommodation.vatRate,

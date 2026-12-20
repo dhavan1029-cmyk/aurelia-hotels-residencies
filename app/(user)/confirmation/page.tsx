@@ -1,4 +1,4 @@
-import { connection } from "next/server";
+import { connection } from 'next/server';
 import { prisma } from '@/lib/config/prisma';
 import { ConfirmationPage } from '@/components/pages/hotel/ConfirmationPage';
 import {
@@ -8,6 +8,9 @@ import {
     mapBookingToArrivalCoordinates,
     DbBookingPayload,
 } from '@/lib/hotel/mappers/confirmationMapper';
+import { notFound, redirect } from 'next/navigation';
+import { getAuthenticatedUser } from '@/lib/hotel/actions/auth';
+
 
 // ============================================================================
 // PAGE PROPS CONTRACT
@@ -24,8 +27,11 @@ export interface ConfirmationRouteProps {
 // ============================================================================
 
 export default async function Page({ searchParams }: ConfirmationRouteProps) {
+    await connection();
 
-    await connection(); // Ensure the database connection is established before proceeding
+    const user = await getAuthenticatedUser()
+
+    if(!user) redirect('/login')
 
     const params = await searchParams;
     const bookingRef = params.bookingRef;
@@ -38,14 +44,18 @@ export default async function Page({ searchParams }: ConfirmationRouteProps) {
             const rawBooking = await prisma.booking.findFirst({
                 where: {
                     bookingReference: bookingRef,
+                    userId: user.id
                 },
                 include: {
+                    sanctuary: true,
                     roomUnit: true,
                     accommodationCategory: {
                         include: {
                             sanctuary: true,
                         },
                     },
+                    assignedMajordomo: true,
+                    folio: true,
                     user: {
                         include: {
                             primaryMajordomo: true,
@@ -56,10 +66,11 @@ export default async function Page({ searchParams }: ConfirmationRouteProps) {
             });
 
             if (rawBooking) {
-                dbBooking = rawBooking;
+                dbBooking = rawBooking as unknown as DbBookingPayload;
             }
         } catch (err) {
             console.error('[Aurelia] Failed to retrieve booking docket:', err);
+            redirect('/profile')
         }
     }
 
@@ -67,16 +78,22 @@ export default async function Page({ searchParams }: ConfirmationRouteProps) {
     if (!dbBooking) {
         try {
             const latestBooking = await prisma.booking.findFirst({
+                where: {
+                    userId: user.id
+                },
                 orderBy: {
                     createdAt: 'desc',
                 },
                 include: {
+                    sanctuary: true,
                     roomUnit: true,
-                    accommodation: {
+                    accommodationCategory: {
                         include: {
                             sanctuary: true,
                         },
                     },
+                    assignedMajordomo: true,
+                    folio: true,
                     user: {
                         include: {
                             primaryMajordomo: true,
@@ -87,29 +104,22 @@ export default async function Page({ searchParams }: ConfirmationRouteProps) {
             });
 
             if (latestBooking) {
-                dbBooking = latestBooking;
+                dbBooking = latestBooking as unknown as DbBookingPayload;
             }
         } catch (err) {
             console.warn('[Aurelia] Fallback preview booking not available:', err);
         }
     }
 
+    if (!dbBooking) {
+        notFound();
+    }
+
     // 3. Transform Database Payload into Pure Dynamic ViewModels
-    const heroData = dbBooking
-        ? mapBookingToConfirmationHero(dbBooking)
-        : undefined;
-
-    const voucherData = dbBooking
-        ? mapBookingToSovereignVoucher(dbBooking)
-        : undefined;
-
-    const calibrationData = dbBooking
-        ? mapBookingToArrivalCalibration(dbBooking)
-        : undefined;
-
-    const coordinatesData = dbBooking
-        ? mapBookingToArrivalCoordinates(dbBooking)
-        : undefined;
+    const heroData = mapBookingToConfirmationHero(dbBooking);
+    const voucherData = mapBookingToSovereignVoucher(dbBooking);
+    const calibrationData = mapBookingToArrivalCalibration(dbBooking);
+    const coordinatesData = mapBookingToArrivalCoordinates(dbBooking);
 
     return (
         <ConfirmationPage
@@ -120,4 +130,3 @@ export default async function Page({ searchParams }: ConfirmationRouteProps) {
         />
     );
 }
-

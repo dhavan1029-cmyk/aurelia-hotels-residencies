@@ -14,10 +14,33 @@ export const metadata = {
 
 export default async function Page() {
 
-	const userData = await getAuthenticatedUser()
+	const userData = await getAuthenticatedUser({
+	    include: {
+	        profile: true,
+	        primaryMajordomo: true,
+	        bookings: {
+	            include: {
+	                sanctuary: true,
+	                accommodationCategory: true,
+	                roomUnit: true,
+	                folio: true,
+	                assignedMajordomo: true,
+	                lineItems: {
+	                    include: {
+	                        experience: true
+	                    }
+	                }
+	            }
+	        }
+	    }
+	})
 
 	if (!userData) {
 	    redirect('/login')
+	}
+
+	if(userData.role !== 'GUEST') {
+		redirect('/dashboard')
 	}
 
 	console.log('userData', userData.bookings)

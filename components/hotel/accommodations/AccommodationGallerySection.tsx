@@ -1,35 +1,6 @@
 import Image from "next/image";
 import { AccommodationGalleryData } from "../types/accommodations";
 
-const suite402DetailData: AccommodationGalleryData = {
-    sanctuaryEyebrow: 'SANCTUARY 402',
-    wingSubtitle: 'AURELIA MEDITERRANEAN WING',
-    suiteTitle: 'Room 402 — The Azure Master Ocean Suite',
-    ratingScore: 4.98,
-    appraisalsCount: 48,
-    patronReserveTier: 'Virtuoso Private Reserve',
-    heroImage: {
-        url: '/suite-402.png',
-        alt: 'The Azure Master Ocean Suite bedroom opening to panoramic coastal sea terrace',
-        title: 'Acoustic serenity suspended over the bay.',
-        badge: 'UNINTERRUPTED HORIZON • LEVEL IV',
-        actionLabel: '1 OF 12 CURATED VIEWS',
-    },
-    secondaryTopImage: {
-        url: '/suite-402.png',
-        alt: 'Honed travertine en-suite soaking bath overlooking the Mediterranean',
-        title: 'Honed Travertine Bath',
-        badge: 'EN-SUITE SPA',
-    },
-    secondaryBottomImage: {
-        url: '/suite-402.png',
-        alt: 'Private clifftop terrace with heated basalt plunge deck',
-        title: 'Basalt Plunge Deck',
-        badge: 'PRIVATE TERRACE',
-        actionLabel: 'Explore Gallery',
-    },
-};
-
 export interface AccommodationGalleryProps {
     data?: AccommodationGalleryData;
     onSaveWishlist?: () => void;
@@ -39,12 +10,17 @@ export interface AccommodationGalleryProps {
 }
 
 export function AccommodationGallerySection({
-    data = suite402DetailData,
+    data,
     onSaveWishlist,
     onShareSanctuary,
     onOpenGalleryModal,
     className = '',
 }: AccommodationGalleryProps) {
+
+    if(!data) {
+        return <div>Hello, World!</div>;
+    }
+
     const {
         sanctuaryEyebrow,
         wingSubtitle,
@@ -133,7 +109,7 @@ export function AccommodationGallerySection({
                     {/* Primary Hero Column (8 Columns) */}
                     <div className="lg:col-span-8 relative min-h-90ism:min-h-110in-h-full overflow-hidden bg-[#eeeae2] group">
                         <Image
-                            src={heroImage.url}
+                            src={`/accommodations${heroImage.url}`}
                             alt={heroImage.alt}
                             fill
                             priority
@@ -177,7 +153,7 @@ export function AccommodationGallerySection({
                         {/* Secondary Top: En-suite Travertine Bath */}
                         <div className="relative min-h-55 lg:h-full overflow-hidden bg-[#eeeae2] group">
                             <Image
-                                src={secondaryTopImage.url}
+                                src={`/accommodations${secondaryTopImage.url}`}
                                 alt={secondaryTopImage.alt}
                                 fill
                                 sizes="(max-width: 1024px) 50vw, 32vw"
@@ -203,7 +179,7 @@ export function AccommodationGallerySection({
                         {/* Secondary Bottom: Basalt Plunge Deck */}
                         <div className="relative min-h-55 lg:h-full overflow-hidden bg-[#eeeae2] group">
                             <Image
-                                src={secondaryBottomImage.url}
+                                src={`/accommodations${secondaryBottomImage.url}`}
                                 alt={secondaryBottomImage.alt}
                                 fill
                                 sizes="(max-width: 1024px) 50vw, 32vw"

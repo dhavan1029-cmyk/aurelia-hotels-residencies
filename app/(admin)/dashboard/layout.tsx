@@ -10,20 +10,20 @@ export default async function DashboardLayout({
 }: {
     children: React.ReactNode;
 }) {
-    // const user = await getAuthenticatedUser();
+    const user = await getAuthenticatedUser();
 
-    // if (!user) {
-    //     redirect('/login?callbackUrl=/dashboard');
-    // }
+    if (!user) {
+        redirect('/login?callbackUrl=/dashboard');
+    }
 
-    // if (user.role !== 'STAFF' && user.role !== 'SUPER_ADMIN') {
-    //     redirect('/profile');
-    // }
+    if (user.role !== 'STAFF' && user.role !== 'SUPER_ADMIN') {
+        redirect('/profile');
+    }
 
-    // const staffName =
-    //     `${user.firstName || ''} ${user.lastName || ''}`.trim() ||
-    //     'Operations Officer';
-    // const staffRole = user.role;
+    const staffName =
+        `${user.firstName || ''} ${user.lastName || ''}`.trim() ||
+        'Operations Officer';
+    const staffRole = user.role;
 
     const now = new Date();
     const startOfToday = new Date(
@@ -62,8 +62,8 @@ export default async function DashboardLayout({
         <html lang="en">
             <body className="min-h-screen bg-[#f6f3ee] text-[#1f1e1d] flex flex-col lg:flex-row">
                 <DashboardSidebar
-                    staffName={'Matteo Bellini'}
-                    staffRole={'Operations Officer'}
+                    staffName={staffName}
+                    staffRole={staffRole}
                     sanctuaryName={sanctuary?.name || 'Aurelia Positano'}
                     sanctuaryCode={sanctuary?.code || 'POS-01'}
                     pendingArrivalsCount={pendingArrivalsCount}

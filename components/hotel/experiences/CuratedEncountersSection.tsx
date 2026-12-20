@@ -182,6 +182,8 @@ function EncounterCard({
             sanctuarySlug ? `&sanctuary=${encodeURIComponent(sanctuarySlug)}` : ''
         }`;
 
+        console.log(`/experiencesAndDiningVenues${item.imageUrl}`)
+
     return (
         <article className="bg-white border border-[#e8e4dc] flex flex-col justify-between shadow-[0_4px_20px_rgba(31,30,29,0.03)] overflow-hidden group">
             <div>
@@ -189,7 +191,7 @@ function EncounterCard({
                 <div className="relative w-full h-55 sm:h-57.5 bg-[#1f1e1d] overflow-hidden">
                     {item.imageUrl ? (
                         <Image
-                            src={item.imageUrl}
+                            src={`/experiencesAndDiningVenues${item.imageUrl}`}
                             alt={item.imageAlt || item.title}
                             fill
                             sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"

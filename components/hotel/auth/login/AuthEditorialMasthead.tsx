@@ -11,7 +11,7 @@ export const authMastheadDefaultData: AuthMastheadData = {
     editorialQuote: '“Sanctuary is not merely a place of arrival, but a curated state of stillness.”',
     editorialNarrative:
         'A private digital vestibule for verified patrons of Aurelia. Access your bespoke arrival coordinates, sensory suite staging calibrations, and confidential cellar allocations across all global enclaves.',
-    bgImageUrl: '/limestone-villa.png',
+    bgImageUrl: '/accommodations/limestone-villa.png',
     bgImageAlt: 'Ultra-luxury monolithic Mediterranean boutique hotel terrace and infinity pool overlooking the sea at twilight',
     patronPrivilegesHeader: 'SOVEREIGN PATRON PRIVILEGES ACTIVE',
     patronPrivilegesSub: 'AUTHENTICATED UNDER SWISS ENCRYPTION PROTOCOL',

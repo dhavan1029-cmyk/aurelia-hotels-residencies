@@ -23,6 +23,7 @@ model User {
   sessions                UserSession[]
 
   @@index([primaryMajordomoStaffId])
+  @@index([phoneCountryIso])
 }
 
 model GuestProfile {
@@ -60,6 +61,7 @@ model GuestProfile {
 model OtpChallenge {
   id         String   @id @default(cuid())
   identifier String
+  role       UserRole 
   tokenHash  String
   attempts   Int      @default(0)
   expiresAt  DateTime

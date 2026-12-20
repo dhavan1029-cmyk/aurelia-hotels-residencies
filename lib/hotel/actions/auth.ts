@@ -5,8 +5,9 @@ import { Resend } from "resend";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/config/prisma";
 import type { CountryIso2 } from "@/lib/data/phoneValidator";
-import type { PatronSectionData, PatronFormData } from "@/components/hotel/checkout/PatronAndLogistics";
 import { Prisma } from "@/app/generated/prisma/client";
+import { PatronAndArrivalValues } from "@/components/hotel/checkout/CheckoutPatronAndArrival";
+import { buildAureliaOtpEmail } from "@/lib/utils/otpEmailTemplate";
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 const MAX_OTP_ATTEMPTS = 5;
@@ -24,6 +25,7 @@ export interface VerifyOtpResult {
     expired?: boolean;
     userId?: string;
     sovereignKeyNumber?: string | null;
+    role?: "GUEST" | "STAFF" | "SUPER_ADMIN";
 }
 
 export interface PendingUserStatus {
@@ -76,7 +78,7 @@ export async function sendOtp(
         if (!user) {
             return {
                 success: false,
-                message: "User not found with those credentials.",
+                message: "User not found with these credentials.",
             };
         }
 
@@ -105,6 +107,7 @@ export async function sendOtp(
         const challenge = await prisma.otpChallenge.create({
             data: {
                 identifier: user.email,
+                role: user.role,
                 userId: user.id,
                 tokenHash,
                 attempts: 0,
@@ -115,12 +118,22 @@ export async function sendOtp(
         });
 
         // 5. Dispatch email via Resend
-        const { error } = await resend.emails.send({
-            from: process.env.EMAIL_FROM || "concierge@aureliahotels.com",
-            to: [user.email],
-            subject: "Aurelia Sovereign Inscription — Your Verification Cipher",
-            text: `Welcome, ${user.title || "Patron"} ${user.lastName}.\n\nYour confidential 6-digit verification cipher is: ${otp}\n\nThis token will expire in 5 minutes. Enter this code to access your Sovereign Patron Folio.\n\nWith unhurried regards,\nAurelia Hotels & Residences Curatorial Council`,
+        const { html, text } = buildAureliaOtpEmail({
+            heading: 'Sovereign Patron Access',
+            greeting: `Welcome back, ${user.title || 'Patron'} ${user.lastName}.`,
+            intro: 'Please enter the confidential 6-digit cipher below to authenticate your session and enter your Sovereign Patron Folio.',
+            cipherLabel: 'Verification Cipher',
+            otpCode: otp,
         });
+
+        const { error } = await resend.emails.send({
+            from: process.env.EMAIL_FROM || 'concierge@aureliahotels.com',
+            to: [user.email],
+            subject: 'Aurelia Sovereign Access — Your Confidential Verification Cipher',
+            html,
+            text,
+        });
+
 
         if (error) {
             await prisma.otpChallenge.deleteMany({
@@ -128,6 +141,7 @@ export async function sendOtp(
                     id: challenge.id,
                 },
             });
+            console.error("Resend email dispatch error:", error);
             throw new Error("Unable to dispatch verification email.");
         }
 
@@ -211,6 +225,7 @@ export async function verifyOtp(otp: string): Promise<VerifyOtpResult> {
                 expired: true,
                 success: false,
                 message: "Too many incorrect attempts. Please log in again.",
+                role: challenge.role as "GUEST" | "STAFF" | "SUPER_ADMIN",
             };
         }
 
@@ -272,6 +287,7 @@ export async function verifyOtp(otp: string): Promise<VerifyOtpResult> {
             message: "Verification successful.",
             userId,
             sovereignKeyNumber: patron?.sovereignKeyNumber || null,
+            role: challenge.role as "GUEST" | "STAFF" | "SUPER_ADMIN",
         };
     } catch (error) {
         console.error("verifyOtp error:", error);
@@ -364,144 +380,69 @@ export async function getPendingUser(): Promise<PendingUserStatus> {
 // 5. GET AUTHENTICATED USER
 // ============================================================================
 
-type LightweightUser = Prisma.UserGetPayload<{
-    select: {
-        id: true;
-        email: true;
-        title: true;
-        firstName: true;
-        lastName: true;
-        phoneNumber: true;
-        phoneCountryIso: true;
-        sovereignKeyNumber: true;
-        sovereignTier: true;
-    };
-}>;
-
-type FullUser = Prisma.UserGetPayload<{
-    include: {
-        profile: true;
-        primaryMajordomo: true;
-        bookings: {
-            where: {
-                status: {
-                    in: ["CONFIRMED", "CHECKED_IN", "GUARANTEED"];
-                };
-            };
-            include: {
-                sanctuary: true;
-                accommodationCategory: true;
-                roomUnit: true;
-                assignedMajordomo: true;
-                folio: true;
-            };
-            orderBy: {
-                checkInDate: "asc";
-            };
-        };
-    };
-}>;
 
 
-export async function getAuthenticatedUser(
-    options: { lightweight: true }
-): Promise<LightweightUser | null>;
-
-export async function getAuthenticatedUser(
-    options?: { lightweight?: false }
-): Promise<FullUser | null>;
-
-export async function getAuthenticatedUser(
-    options?: { lightweight?: boolean }
-): Promise<LightweightUser | FullUser | null> {
+export async function getAuthenticatedUser<
+    T extends Prisma.UserDefaultArgs = {}
+>(
+    options?: T
+): Promise<Prisma.UserGetPayload<T> | null> {
     try {
         const cookieStore = await cookies();
         const sessionToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
 
-        if (!sessionToken) {
-            return null;
-        }
+        if (!sessionToken) return null;
 
         const tokenHash = createHash("sha256")
             .update(sessionToken)
             .digest("hex");
 
-        if (options?.lightweight) {
-            const session = await prisma.userSession.findUnique({
-                where: { tokenHash },
-                select: {
-                    expiresAt: true,
-                    user: {
-                        select: {
-                            id: true,
-                            email: true,
-                            title: true,
-                            firstName: true,
-                            lastName: true,
-                            phoneNumber: true,
-                            phoneCountryIso: true,
-                            sovereignKeyNumber: true,
-                            sovereignTier: true,
-                        },
-                    },
-                },
-            });
-
-            if (!session || session.expiresAt <= new Date()) {
-                return null;
-            }
-
-            return session.user;
-        }
-
+        // Validate the session first.
         const session = await prisma.userSession.findUnique({
             where: { tokenHash },
-            include: {
-                user: {
-                    include: {
-                        profile: true,
-                        primaryMajordomo: true,
-                        bookings: {
-                            where: {
-                                status: {
-                                    in: ["CONFIRMED", "CHECKED_IN", "GUARANTEED"],
-                                },
-                            },
-                            include: {
-                                sanctuary: true,
-                                accommodationCategory: true,
-                                roomUnit: true,
-                                assignedMajordomo: true,
-                                folio: true,
-                            },
-                            orderBy: {
-                                checkInDate: "asc",
-                            },                        
-                        },
-                    },
-                },
+            select: {
+                expiresAt: true,
+                userId: true,
             },
         });
 
-        if (!session || session.expiresAt <= new Date() || !session.user) {
+        if (!session || session.expiresAt <= new Date()) {
             return null;
         }
 
-        return session.user;
+        // Construct the user query.
+        const query = Object.assign(
+            { where: { id: session.userId } },
+            options ?? {}
+        ) as Prisma.UserFindUniqueArgs;
+
+        const user = await prisma.user.findUnique(query);
+
+        return user as Prisma.UserGetPayload<T> | null;
     } catch (error) {
         console.error("getAuthenticatedUser error:", error);
         return null;
     }
 }
 
-
 // ============================================================================
 // 6. SPECIALIZED CHECKOUT PATRON SESSION RESOLVER
 // ============================================================================
 
-export async function getAuthenticatedPatronCheckoutData(): Promise<PatronSectionData> {
+export interface PatronCheckoutData {
+    isAuthenticated: boolean;
+    patronName?: string;
+    patronFolioCode?: string;
+    initialFormValues?: Partial<PatronAndArrivalValues>;
+}
+
+export async function getAuthenticatedPatronCheckoutData(): Promise<PatronCheckoutData> {
     try {
-        const user = await getAuthenticatedUser({ lightweight: false });
+        const user = await getAuthenticatedUser({
+            include: {
+                profile: true
+            }
+        });
 
         if (!user) {
             return {
@@ -514,51 +455,58 @@ export async function getAuthenticatedPatronCheckoutData(): Promise<PatronSectio
 
         const dietaryDisplay =
             profile?.dietaryRestrictions && profile.dietaryRestrictions.length > 0
-                ? profile.dietaryRestrictions.filter(function (d) {
-                      return d !== "None";
-                  }).join(", ")
-                : "";
+                ? profile.dietaryRestrictions
+                      .filter(function (d) {
+                          return d !== 'None';
+                      })
+                      .join(', ')
+                : '';
 
-        let accompanyingGuest = "";
+        let accompanyingGuest = '';
         if (profile?.registeredCompanions) {
             try {
                 const parsed =
-                    typeof profile.registeredCompanions === "string"
+                    typeof profile.registeredCompanions === 'string'
                         ? JSON.parse(profile.registeredCompanions)
                         : profile.registeredCompanions;
                 if (Array.isArray(parsed) && parsed.length > 0) {
-                    accompanyingGuest = parsed[0]?.name || parsed[0]?.fullName || "";
+                    accompanyingGuest = parsed[0]?.name || parsed[0]?.fullName || '';
                 }
             } catch {
-                accompanyingGuest = "";
+                accompanyingGuest = '';
             }
         }
 
-        const rawPhone = user.phoneNumber || "";
-        const cleanPhone = rawPhone.replace(/^\+\d+\s*/, "");
+        const rawPhone = user.phoneNumber || '';
+        const cleanPhone = rawPhone.replace(/^\+\d+\s*/, '');
+        const phoneIso = (user.phoneCountryIso as CountryIso2) || 'GB';
+        const residenceIso =
+            ((user as { countryOfResidence?: string | null }).countryOfResidence as CountryIso2) ||
+            phoneIso;
 
-        const populatedValues: Partial<PatronFormData> = {
-            title: user.title || "Mr",
-            firstName: user.firstName || "",
-            lastName: user.lastName || "",
-            email: user.email || "",
-            phoneCountryIso: (user.phoneCountryIso as CountryIso2) || "GB",
+        const populatedValues: Partial<PatronAndArrivalValues> = {
+            title: user.title || 'Mr',
+            firstName: user.firstName || '',
+            lastName: user.lastName || '',
+            email: user.email || '',
+            phoneCountryIso: phoneIso,
             phoneNumber: cleanPhone,
             isPhoneValid: cleanPhone.length >= 7,
+            countryOfResidence: residenceIso,
             accompanyingGuestName: accompanyingGuest,
             dietaryAndCellarNuances: dietaryDisplay,
         };
 
-        const fullName = `${user.title ? user.title + " " : ""}${user.firstName} ${user.lastName}`.trim();
+        const fullName = `${user.title ? user.title + ' ' : ''}${user.firstName} ${user.lastName}`.trim();
 
         return {
             isAuthenticated: true,
-            patronName: fullName || "Patron",
+            patronName: fullName || 'Patron',
             patronFolioCode: user.sovereignKeyNumber || undefined,
             initialFormValues: populatedValues,
         };
     } catch (error) {
-        console.error("getAuthenticatedPatronCheckoutData error:", error);
+        console.error('getAuthenticatedPatronCheckoutData error:', error);
         return {
             isAuthenticated: false,
         };

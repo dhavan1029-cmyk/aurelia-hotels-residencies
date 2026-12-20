@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useActionState, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { AuthSubmitButton } from './AuthSubmitButton';
 import { AuthLoginFormData } from '../../types/auth';
 import { sendOtp } from '@/lib/hotel/actions/auth';
@@ -26,13 +26,18 @@ export function AuthLoginCredentialsForm({
     className = '',
 }: AuthLoginCredentialsFormProps) {
     const router = useRouter();
+    const searchParams = useSearchParams();
+    const redirectTarget = searchParams.get('redirect');
 
     const [state, formAction] = useActionState(
         async (prevState: SendOtpState, formData: FormData) => {
             const result = await sendOtp(prevState, formData);
 
             if (result.success) {
-                router.push('/verify?mode=login&initDispatch=true');
+                const verifyUrl = redirectTarget
+                    ? `/verify?mode=login&initDispatch=true&redirect=${encodeURIComponent(redirectTarget)}`
+                    : '/verify?mode=login&initDispatch=true';
+                router.push(verifyUrl);
             }
 
             return result;
@@ -188,4 +193,3 @@ export function AuthLoginCredentialsForm({
         </form>
     );
 }
-

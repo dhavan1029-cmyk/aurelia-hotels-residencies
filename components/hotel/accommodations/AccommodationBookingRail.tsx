@@ -63,16 +63,16 @@ export function AccommodationBookingRail({
         checkOutDate,
         nightsCount: initialNights,
         guestsCount: initialGuests,
-        maxGuests = 3,
-        vatRatePercentage = 10,
-        cityTaxPerGuestNight = 5,
+        maxGuests,
+        vatRatePercentage,
+        cityTaxPerGuestNight,
         bestRateGuaranteeText = 'Guaranteed Best Sovereign Rate Direct',
         complimentaryTransferHeadline = 'Complimentary Helipad / Riva Tender Arrival',
         complimentaryTransferDetails = 'Included for reservations of 5 consecutive nights or greater.',
     } = data;
 
-    const [nights, setNights] = useState<number>(initialNights || 5);
-    const [guests, setGuests] = useState<number>(initialGuests || 2);
+    const [nights, setNights] = useState<number>(initialNights);
+    const [guests, setGuests] = useState<number>(initialGuests);
     const [checkIn, setCheckIn] = useState<string>(checkInDate || '');
     const [checkOut, setCheckOut] = useState<string>(checkOutDate || '');
 

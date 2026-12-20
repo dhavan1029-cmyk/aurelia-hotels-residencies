@@ -25,6 +25,7 @@ import {
     TurndownTea,
     UserRole,
 } from '@/app/generated/prisma/enums';
+import { buildAureliaOtpEmail } from '@/lib/utils/otpEmailTemplate';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 const COOLDOWN_SECONDS = 60;
@@ -71,6 +72,7 @@ export interface VerifyRegisterResult {
     remainingAttempts?: number;
     userId?: string;
     sovereignKeyNumber?: string;
+    role?: 'GUEST' | 'STAFF' | 'SUPER_ADMIN';
 }
 
 export interface ResendRegisterOtpResult {
@@ -346,6 +348,7 @@ export async function initiateRegistrationAction(
             data: {
                 identifier: normalizedEmail,
                 userId: 'pending_registration',
+                role: 'GUEST',
                 tokenHash,
                 attempts: 0,
                 remember: Boolean(rememberDevice),
@@ -356,12 +359,23 @@ export async function initiateRegistrationAction(
 
         const emailFrom = process.env.EMAIL_FROM || 'concierge@aureliahotels.com';
 
+        const { html, text } = buildAureliaOtpEmail({
+            heading: 'Sovereign Patron Inscription',
+            greeting: `Welcome, ${honorific} ${lastName}.`,
+            intro: 'Your dossier is prepared. Please enter the confidential 6-digit cipher below to seal your Sovereign Patron Folio and complete your inscription.',
+            cipherLabel: 'Inscription Cipher',
+            otpCode: rawOtp,
+            expiryMinutes: OTP_EXPIRY_MINUTES,
+        });
+
         const emailResult = await resend.emails.send({
             from: emailFrom,
             to: [normalizedEmail],
             subject: 'Aurelia Sovereign Inscription — Your Verification Cipher',
-            text: `Welcome, ${honorific} ${lastName}.\n\nYour confidential 6-digit registration cipher is: ${rawOtp}\n\nThis token will expire in ${OTP_EXPIRY_MINUTES} minutes. Enter this code to seal your Sovereign Patron Folio.\n\nWith unhurried regards,\nAurelia Hotels & Residences Curatorial Council`,
+            html,
+            text,
         });
+
 
         if (emailResult.error) {
             await prisma.otpChallenge.delete({ where: { id: challenge.id } });

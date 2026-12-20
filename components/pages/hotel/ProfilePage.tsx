@@ -1,5 +1,7 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
+import { logoutUser } from '@/lib/hotel/actions/auth';
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { ProfileDossierHeader } from '@/components/hotel/profile/ProfileDossierHeader';
@@ -9,7 +11,6 @@ import { ProfileLogisticsRail } from '@/components/hotel/profile/ProfileLogistic
 import {
     PatronDossierInfo,
     ProfileNavTabId,
-    profileDossierDefaultData,
 } from '@/components/hotel/profile/ProfileDossierHeader';
 import {
     ProfileOlfactorySectionData,
@@ -21,7 +22,6 @@ import {
 } from '@/components/hotel/profile/ProfileSleepAndEpicureanSection';
 import {
     ProfileLogisticsData,
-    profileLogisticsDefaultData,
 } from '@/components/hotel/profile/ProfileLogisticsRail';
 import {
     ProfileExtendedTabsViewModel,
@@ -80,10 +80,10 @@ function getBookingTypeMeta(bookingType?: UpcomingBookingType) {
 }
 
 export function ProfilePage({
-    dossierData = profileDossierDefaultData,
+    dossierData,
     olfactoryData,
     sleepData = profileSleepDefaultData,
-    logisticsData = profileLogisticsDefaultData,
+    logisticsData,
     extendedTabsData,
     className = '',
 }: ProfilePageProps) {
@@ -99,6 +99,28 @@ export function ProfilePage({
 
     // setting year
     const year = new Date().getFullYear();
+
+    const router = useRouter();
+    const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+    async function handleLogout() {
+        if (isLoggingOut) return;
+        setIsLoggingOut(true);
+
+        try {
+            const result = await logoutUser();
+            if (result.success) {
+                router.push('/login');
+                router.refresh();
+            } else {
+                setIsLoggingOut(false);
+            }
+        } catch (error) {
+            console.error('Logout error:', error);
+            setIsLoggingOut(false);
+        }
+    }
+
 
     // 1. Interactive Navigation Tab State
     const [activeTab, setActiveTab] = useState<ProfileNavTabId>(
@@ -228,6 +250,8 @@ export function ProfilePage({
                 }}
                 onTabChange={handleTabChange}
                 onContactMajordomo={handleContactMajordomo}
+                onLogout={handleLogout}
+                isLoggingOut={isLoggingOut}
             />
 
             {/* ============================================================= */}

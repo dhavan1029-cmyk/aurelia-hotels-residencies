@@ -42,7 +42,7 @@ export function BiometricPasskeyButton({
             type="button"
             onClick={handleTrigger}
             disabled={isScanning}
-            className={`w-full p-3.5 sm:p-4 rounded-xl bg-white hover:bg-[#faf8f4] border border-[#ded9ce] hover:border-[#8e763b]/70 flex items-center justify-between gap-4 transition-all duration-200 shadow-2xs group text-left ${className}`}
+            className={`w-full p-3.5 sm:p-4 bg-white hover:bg-[#faf8f4] border border-[#ded9ce] hover:border-[#8e763b]/70 flex items-center justify-between gap-4 transition-all duration-200 shadow-2xs group text-left ${className}`}
         >
             <div className="flex items-center gap-3.5 min-w-0">
                 {/* Fingerprint / Biometric Glyphs */}

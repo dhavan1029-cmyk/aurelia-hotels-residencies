@@ -30,7 +30,7 @@ export function VerificationEditorialHero({
     return (
         <aside
             aria-label="Sovereign Architectural Monograph & Security Protocol"
-            className={`relative w-full rounded-2xl overflow-hidden border border-[#ded9ce] bg-[#191817] shadow-xl flex flex-col justify-between p-6 sm:p-8 min-h-145 lg:min-h-175 text-white select-none ${className}`}
+            className={`relative w-full overflow-hidden border border-[#ded9ce] bg-[#191817] shadow-xl flex flex-col justify-between p-6 sm:p-8 min-h-145 lg:min-h-175 text-white select-none ${className}`}
         >
             {/* 1. Background Photographic Layer with Dual Editorial Vignettes */}
             <div className="absolute inset-0 z-0">

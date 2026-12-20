@@ -19,16 +19,34 @@ export interface VoucherInclusion {
     description: string;
 }
 
+export interface VoucherFolioTransaction {
+    id: string;
+    amount: number;
+    type: string;
+    status: string;
+    timestamp: string;
+    note?: string;
+}
+
 export interface VoucherFolioAccounting {
     currencySymbol: string;
     currencyCode: string;
     suiteTariffTotal: number;
+    experiencesTotal?: number;
+    sovereignDiscountTotal?: number;
     cityTaxAndResortDues: number;
     hospitalityVatPercentage: number;
     hospitalityVatAmount: number;
+    cleaningFee?: number;
     grandTotal: number;
+    depositPaid?: number;
+    balanceDueAtCheckIn?: number;
     isSettled: boolean;
+    folioStatus?: string;
+    paymentMethodType?: string | null;
+    gatewayReferenceId?: string;
     vatInvoiceNumber: string;
+    payments?: VoucherFolioTransaction[];
 }
 
 export interface ResidenceHostLiaison {
@@ -46,67 +64,21 @@ export interface SovereignVoucherCardData {
     accounting: VoucherFolioAccounting;
 }
 
-export const sovereignVoucherDefaultData: SovereignVoucherCardData = {
-    cardLastFour: '••••',
-    cardIssuer: 'Sovereign Key Card',
-    stay: {
-        suiteTitle: 'Sanctuary Suite',
-        suiteUnitBadge: 'Suite Docket',
-        viewOrientation: 'Panoramic View',
-        squareMeters: 120,
-        checkInDate: 'Unspecified Date',
-        checkOutDate: 'Unspecified Date',
-        nightsCount: 1,
-        guestsCount: 2,
-    },
-    inclusions: [
-        {
-            id: 'riva-transfer',
-            title: 'Private Riva Yacht Harbor Transfer',
-            description: 'Direct maritime tender from regional slipway to private Aurelia water gate.',
-        },
-        {
-            id: 'thermal-circuit',
-            title: 'Subterranean Roman Bath Circuit',
-            description: 'Unlimited access to the volcanic stone caldarium and hydrotherapy pools.',
-        },
-        {
-            id: 'orchard-breakfast',
-            title: 'Artisanal Mediterranean Breakfast',
-            description: 'Fresh citrus pressings and orchard delicacies served daily in-suite or loggia.',
-        },
-        {
-            id: 'majordomo-service',
-            title: '24-Hour Residential Majordomo',
-            description: 'Continuous private butler attention, unpacking ceremony, and sommelier consultations.',
-        },
-    ],
-    assignedHost: {
-        name: 'Head Majordomo On Duty',
-        title: 'Head of Hospitality & Residential Concierge',
-        avatarUrl: '/garden-pavillion.png',
-    },
-    accounting: {
-        currencySymbol: '€',
-        currencyCode: 'EUR',
-        suiteTariffTotal: 0,
-        cityTaxAndResortDues: 0,
-        hospitalityVatPercentage: 10,
-        hospitalityVatAmount: 0,
-        grandTotal: 0,
-        isSettled: true,
-        vatInvoiceNumber: 'INV-AUR',
-    },
-};
-
 export interface SovereignVoucherCardProps {
-    data?: SovereignVoucherCardData;
+    data: SovereignVoucherCardData;
     onViewInvoice?: () => void;
     className?: string;
 }
 
+function formatMoney(symbol: string, amount: number): string {
+    return `${symbol}${amount.toLocaleString(undefined, {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    })}`;
+}
+
 export function SovereignVoucherCard({
-    data = sovereignVoucherDefaultData,
+    data,
     onViewInvoice,
     className = '',
 }: SovereignVoucherCardProps) {
@@ -119,13 +91,21 @@ export function SovereignVoucherCard({
         accounting,
     } = data;
 
-    const handleViewInvoice = () => {
+    const experiencesTotal = accounting.experiencesTotal ?? 0;
+    const sovereignDiscountTotal = accounting.sovereignDiscountTotal ?? 0;
+    const depositPaid = accounting.depositPaid ?? 0;
+    const balanceDue =
+        accounting.balanceDueAtCheckIn ??
+        Math.max(0, accounting.grandTotal - depositPaid);
+    const payments = accounting.payments ?? [];
+
+    function handleViewInvoice() {
         if (onViewInvoice) {
             onViewInvoice();
             return;
         }
         alert(`Accessing Official VAT Folio: ${accounting.vatInvoiceNumber}`);
-    };
+    }
 
     return (
         <article
@@ -149,7 +129,9 @@ export function SovereignVoucherCard({
                     <div className="px-3 py-1.5 bg-white border border-[#ded9ce] text-[10px] font-sans text-[#5c5952] flex items-center gap-2 shadow-2xs">
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                         <span className="font-medium text-[#1f1e1d] uppercase tracking-wider">
-                            {accounting.isSettled ? 'PAYMENT SETTLEMENT • Fully Guaranteed' : 'PAYMENT PENDING • Pre-Authorization Active'}
+                            {accounting.isSettled
+                                ? 'PAYMENT SETTLEMENT • Fully Guaranteed'
+                                : 'PAYMENT PENDING • Pre-Authorization Active'}
                         </span>
                         <span className="text-[#a4a098]">•</span>
                         <span className="font-mono text-[#8e763b]">
@@ -211,9 +193,13 @@ export function SovereignVoucherCard({
                         </div>
 
                         <div className="pt-2 flex items-center justify-between text-xs font-sans text-[#5c5952] px-1">
-                            <span>Duration: <strong>{stay.nightsCount} Nights</strong></span>
+                            <span>
+                                Duration: <strong>{stay.nightsCount} Nights</strong>
+                            </span>
                             <span>•</span>
-                            <span>Party: <strong>{stay.guestsCount} Discerning Patrons</strong></span>
+                            <span>
+                                Party: <strong>{stay.guestsCount} Discerning Patrons</strong>
+                            </span>
                         </div>
                     </div>
                 </div>
@@ -272,7 +258,7 @@ export function SovereignVoucherCard({
                                 <div className="w-full h-full flex items-center justify-center font-serif text-xs font-bold text-[#1f1e1d]">
                                     MD
                                 </div>
-                            )}
+                            )} 
                         </div>
                         <div className="min-w-0">
                             <span className="text-[9px] font-sans uppercase tracking-[0.18em] text-[#8e763b] block">
@@ -288,25 +274,57 @@ export function SovereignVoucherCard({
                     </div>
                 </div>
 
-                {/* COLUMN 3: Itemized Folio Investment & Settlement (4 Cols) */}
+                {/* COLUMN 3: Complete Payment Folio & Ledger (4 Cols) */}
                 <div className="lg:col-span-4 flex flex-col justify-between space-y-6">
-                    <div>
-                        <span className="block text-[9px] font-sans font-semibold uppercase tracking-[0.22em] text-[#8e763b] mb-1.5">
-                            SETTLED FINANCIAL FOLIO
-                        </span>
-                        <h4 className="font-serif text-lg font-normal text-[#1f1e1d] tracking-tight">
-                            Investment Breakdown
-                        </h4>
+                    <div className="space-y-4">
+                        <div>
+                            <span className="block text-[9px] font-sans font-semibold uppercase tracking-[0.22em] text-[#8e763b] mb-1.5">
+                                {accounting.isSettled
+                                    ? 'SETTLED FINANCIAL FOLIO'
+                                    : 'AUTHORIZED FINANCIAL FOLIO'}
+                            </span>
+                            <h4 className="font-serif text-lg font-normal text-[#1f1e1d] tracking-tight">
+                                Investment Breakdown
+                            </h4>
+                        </div>
 
-                        <div className="mt-4 space-y-3 text-xs font-sans">
+                        <div className="space-y-2.5 text-xs font-sans">
                             {/* Suite Tariff */}
                             <div className="flex items-center justify-between text-[#5f5c56]">
                                 <span>Suite Tariff ({stay.nightsCount} Nights)</span>
                                 <span className="font-medium text-[#1f1e1d]">
-                                    {accounting.currencySymbol}
-                                    {accounting.suiteTariffTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    {formatMoney(
+                                        accounting.currencySymbol,
+                                        accounting.suiteTariffTotal
+                                    )}
                                 </span>
                             </div>
+
+                            {/* Curated Experiences */}
+                            {experiencesTotal > 0 && (
+                                <div className="flex items-center justify-between text-[#5f5c56]">
+                                    <span>Curated Sanctuary Experiences</span>
+                                    <span className="font-medium text-[#1f1e1d]">
+                                        {formatMoney(
+                                            accounting.currencySymbol,
+                                            experiencesTotal
+                                        )}
+                                    </span>
+                                </div>
+                            )}
+
+                            {/* Sovereign Courtesy Discount */}
+                            {sovereignDiscountTotal > 0 && (
+                                <div className="flex items-center justify-between text-[#8e763b]">
+                                    <span>Sovereign Courtesy Privilege</span>
+                                    <span className="font-medium">
+                                        −{formatMoney(
+                                            accounting.currencySymbol,
+                                            sovereignDiscountTotal
+                                        )}
+                                    </span>
+                                </div>
+                            )}
 
                             {/* Riva Harbor Transit */}
                             <div className="flex items-center justify-between text-[#5f5c56]">
@@ -320,25 +338,44 @@ export function SovereignVoucherCard({
                             <div className="flex items-center justify-between text-[#5f5c56]">
                                 <span>City Tax &amp; Resort Dues</span>
                                 <span className="font-medium text-[#1f1e1d]">
-                                    {accounting.currencySymbol}
-                                    {accounting.cityTaxAndResortDues.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    {formatMoney(
+                                        accounting.currencySymbol,
+                                        accounting.cityTaxAndResortDues
+                                    )}
                                 </span>
                             </div>
 
                             {/* VAT */}
                             <div className="flex items-center justify-between text-[#5f5c56]">
-                                <span>Hospitality VAT ({accounting.hospitalityVatPercentage}%)</span>
+                                <span>
+                                    Hospitality VAT ({accounting.hospitalityVatPercentage}%)
+                                </span>
                                 <span className="font-medium text-[#1f1e1d]">
-                                    {accounting.currencySymbol}
-                                    {accounting.hospitalityVatAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    {formatMoney(
+                                        accounting.currencySymbol,
+                                        accounting.hospitalityVatAmount
+                                    )}
                                 </span>
                             </div>
 
+                            {/* Cleaning Fee */}
+                            {accounting.cleaningFee && (<div className="flex items-center justify-between text-[#5f5c56]">
+                                <span>
+                                    Sanctaury Preparation Fee 
+                                </span>
+                                <span className="font-medium text-[#1f1e1d]">
+                                    {formatMoney(
+                                        accounting.currencySymbol,
+                                        accounting.cleaningFee
+                                    )}
+                                </span>
+                            </div>)}
+
                             {/* Grand Total */}
-                            <div className="pt-4 border-t border-[#ded9ce] flex items-baseline justify-between">
+                            <div className="pt-3.5 border-t border-[#ded9ce] flex items-baseline justify-between">
                                 <div>
                                     <span className="font-serif text-sm font-semibold text-[#1f1e1d] block">
-                                        Total Settled Folio
+                                        Total Sovereign Folio
                                     </span>
                                     <span className="text-[10px] text-[#78756d] font-sans font-light">
                                         All taxes &amp; statutory dues included
@@ -346,22 +383,110 @@ export function SovereignVoucherCard({
                                 </div>
                                 <div className="text-right">
                                     <span className="font-serif text-2xl font-bold text-[#1f1e1d] block leading-none">
-                                        {accounting.currencySymbol}
-                                        {accounting.grandTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                        {formatMoney(
+                                            accounting.currencySymbol,
+                                            accounting.grandTotal
+                                        )}
                                     </span>
                                     <span className="font-mono text-[9px] uppercase tracking-wider text-[#8e763b] mt-1 block">
-                                        {accounting.currencyCode} SETTLED
+                                        {accounting.currencyCode}{' '}
+                                        {accounting.folioStatus ||
+                                            (accounting.isSettled ? 'SETTLED' : 'OPEN')}
                                     </span>
                                 </div>
                             </div>
                         </div>
+
+                        {/* Deposit & Balance Due Summary */}
+                        <div className="p-3 bg-[#fcf9f4] border border-[#e8e4dc] space-y-1.5 text-[11px] font-sans">
+                            <div className="flex items-center justify-between text-[#5f5c56]">
+                                <span>Deposit Paid</span>
+                                <span className="font-mono font-medium text-[#1f1e1d]">
+                                    {formatMoney(accounting.currencySymbol, depositPaid)}
+                                </span>
+                            </div>
+                            <div className="flex items-center justify-between text-[#5f5c56]">
+                                <span>Balance Due at Check-In / Departure</span>
+                                <span className="font-mono font-semibold text-[#1f1e1d]">
+                                    {formatMoney(accounting.currencySymbol, balanceDue)}
+                                </span>
+                            </div>
+                        </div>
+
+                        {/* Payment Method & Gateway Reference */}
+                        {(accounting.paymentMethodType ||
+                            accounting.gatewayReferenceId) && (
+                            <div className="p-3 bg-[#f6f3ee] border border-[#e8e4dc] space-y-1 text-[10px] font-mono text-[#636059]">
+                                {accounting.paymentMethodType && (
+                                    <div className="flex items-center justify-between">
+                                        <span className="uppercase tracking-wider text-[#8c867c]">
+                                            Method
+                                        </span>
+                                        <span className="text-[#1f1e1d]">
+                                            {accounting.paymentMethodType.replace(/_/g, ' ')}
+                                        </span>
+                                    </div>
+                                )}
+                                {accounting.gatewayReferenceId && (
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="uppercase tracking-wider text-[#8c867c] shrink-0">
+                                            Gateway Ref
+                                        </span>
+                                        <span className="text-[#1f1e1d] truncate">
+                                            {accounting.gatewayReferenceId}
+                                        </span>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {/* Folio Transaction Ledger */}
+                        {payments.length > 0 && (
+                            <div className="pt-2 space-y-2">
+                                <span className="block text-[9px] font-sans font-semibold uppercase tracking-[0.2em] text-[#8e8a82]">
+                                    FOLIO LEDGER ENTRIES
+                                </span>
+                                <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                                    {payments.map(function (entry) {
+                                        return (
+                                            <div
+                                                key={entry.id}
+                                                className="p-2.5 bg-white border border-[#e8e4dc] text-[10px] font-sans space-y-0.5"
+                                            >
+                                                <div className="flex items-center justify-between">
+                                                    <span className="font-mono uppercase tracking-wider text-[#1f1e1d]">
+                                                        {entry.status} •{' '}
+                                                        {entry.type.replace(/_/g, ' ')}
+                                                    </span>
+                                                    <span className="font-mono font-semibold text-[#8e763b]">
+                                                        {formatMoney(
+                                                            accounting.currencySymbol,
+                                                            entry.amount
+                                                        )}
+                                                    </span>
+                                                </div>
+                                                {entry.note && (
+                                                    <p className="text-[#78756d] font-light leading-snug">
+                                                        {entry.note}
+                                                    </p>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
                     </div>
 
                     {/* Settlement Badges Strip */}
                     <div className="pt-4 border-t border-[#eeeae2] flex items-center justify-between">
                         <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#e9f5ee] border border-[#badfca] text-[#24633b] font-sans text-[10px] font-semibold uppercase tracking-wider">
                             <span className="w-1.5 h-1.5 rounded-full bg-[#24633b]" />
-                            <span>{accounting.isSettled ? 'PAID IN FULL' : 'AUTHORIZATION SEALED'}</span>
+                            <span>
+                                {accounting.isSettled
+                                    ? 'PAID IN FULL'
+                                    : 'AUTHORIZATION SEALED'}
+                            </span>
                         </div>
 
                         <button

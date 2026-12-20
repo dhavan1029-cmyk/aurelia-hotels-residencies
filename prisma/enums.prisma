@@ -248,6 +248,7 @@ enum PaymentMethod {
   WIRE_TRANSFER
   CASH
   FOLIO_CHARGE
+  APPLE_PAY
   SOVEREIGN_CREDIT
 }
 

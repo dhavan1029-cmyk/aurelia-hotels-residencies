@@ -9,6 +9,7 @@ import type {
     VoucherInclusion,
     VoucherFolioAccounting,
     ResidenceHostLiaison,
+    VoucherFolioTransaction,
 } from '@/components/hotel/confirmation/SovereignVoucherCard';
 import type {
     DynamicArrivalCalibrationData,
@@ -235,7 +236,7 @@ export interface DbBookingPayload {
     assignedMajordomo?: DbAssignedMajordomoPayload | null;
     folio?: DbFolioPayload | null;
     lineItems?: DbLineItemPayload[] | null;
-    sanctuary?: DbSanctuaryPayload | null;
+    sanctuary: DbSanctuaryPayload;
 }
 
 // ============================================================================
@@ -271,10 +272,8 @@ function normalizeCardBrand(rawBrand?: string | null): string {
 
 export function mapBookingToConfirmationHero(booking: DbBookingPayload): ConfirmationHeroData {
     const sanctuary = booking.sanctuary;
-    const estateName = sanctuary?.name || 'Aurelia Sanctuary Positano';
-    const streetAddress = sanctuary?.city && sanctuary?.country
-        ? `${sanctuary.city}, ${sanctuary.region || ''} ${sanctuary.country}`
-        : 'Positano, Amalfi Coast, Italy';
+    const estateName = sanctuary.name;
+    const streetAddress = `${sanctuary.city}, ${sanctuary.region || ''} ${sanctuary.country}`
 
     // Room Unit Code Resolution
     let suiteUnitBadge = 'Sanctuary Suite';
@@ -287,10 +286,10 @@ export function mapBookingToConfirmationHero(booking: DbBookingPayload): Confirm
         ? 'Private Helipad Access'
         : 'Private Riva Access';
 
-    const heroImageUrl =
+    const heroImageUrl =`/accommodations${
         booking.accommodationCategory?.mediaData?.heroImage ||
         booking.sanctuary?.mediaData?.heroImage ||
-        '/suite-402.png';
+        '/suite-402.png'}`
 
     const heroImageAlt = `${estateName} — ${booking.accommodationCategory?.name || 'Curated Sanctuary'}`;
 
@@ -326,23 +325,36 @@ export function mapBookingToConfirmationHero(booking: DbBookingPayload): Confirm
 // 4. MAPPER: SECTION 2 (SovereignVoucherCard)
 // ============================================================================
 
-export function mapBookingToSovereignVoucher(booking: DbBookingPayload): SovereignVoucherCardData {
+export function mapBookingToSovereignVoucher(
+    booking: DbBookingPayload
+): SovereignVoucherCardData {
     const currency = (booking.currency || 'EUR') as CurrencyCode;
     const currencySymbol = getCurrencySymbol(currency);
     const nights = Math.max(1, booking.numberOfNights || 1);
     const guests = Math.max(1, booking.adultsCount || 2);
 
-    const suiteTariffTotal = booking.roomNightlyTotal || (booking.accommodationCategory?.basePriceNightly || 3450) * nights;
-    const cityTaxAndResortDues = booking.cityTaxTotal || 5 * guests * nights;
-    const hospitalityVatPercentage = booking.accommodationCategory?.vatRate || 10;
-    const hospitalityVatAmount = booking.taxesAndServiceTotal || Math.round((suiteTariffTotal * hospitalityVatPercentage) / 100);
-    const grandTotal = booking.grandTotal || suiteTariffTotal + cityTaxAndResortDues + hospitalityVatAmount;
+    const suiteTariffTotal =
+        booking.roomNightlyTotal ??
+        (booking.accommodationCategory?.basePriceNightly || 3450) * nights;
+    const experiencesTotal = booking.experiencesTotal ?? 0;
+    const sovereignDiscountTotal = booking.sovereignDiscountTotal ?? 0;
+    const cityTaxAndResortDues = booking.cityTaxTotal ?? 5 * guests * nights;
+    const hospitalityVatPercentage = booking.accommodationCategory?.vatRate ?? 0;
 
-    const isSettled =
-        booking.status === 'GUARANTEED' ||
-        booking.status === 'CONFIRMED' ||
-        booking.folio?.status === 'AUTHORIZED_HOLD' ||
-        booking.folio?.status === 'SETTLED';
+    const hospitalityVatAmount = Math.round((suiteTariffTotal * hospitalityVatPercentage) / 100);
+    const grandTotal =
+        booking.grandTotal ??
+        Math.max(0, suiteTariffTotal - sovereignDiscountTotal) +
+            experiencesTotal +
+            cityTaxAndResortDues +
+            hospitalityVatAmount + 
+            (booking.accommodationCategory?.cleaningFee || 0);
+
+    const depositPaid = booking.depositPaid ?? 0;
+    const balanceDueAtCheckIn =
+        booking.balanceDueAtCheckIn ?? Math.max(0, grandTotal - depositPaid);
+
+    const isSettled = booking.folio?.status === 'SETTLED';
 
     // Unit Badge Resolution
     let unitBadge = 'Suite Docket';
@@ -352,9 +364,11 @@ export function mapBookingToSovereignVoucher(booking: DbBookingPayload): Soverei
     }
 
     const stay: VoucherStayDates = {
-        suiteTitle: booking.accommodationCategory?.name || 'The Azure Master Ocean Suite',
+        suiteTitle:
+            booking.accommodationCategory?.name || 'The Azure Master Ocean Suite',
         suiteUnitBadge: unitBadge,
-        viewOrientation: booking.accommodationCategory?.viewOrientation || 'Panoramic Ocean View',
+        viewOrientation:
+            booking.accommodationCategory?.viewOrientation || 'Panoramic Ocean View',
         squareMeters: booking.accommodationCategory?.squareMeters || 185,
         checkInDate: formatFullWeekdayDate(booking.checkInDate),
         checkOutDate: formatFullWeekdayDate(booking.checkOutDate),
@@ -368,23 +382,33 @@ export function mapBookingToSovereignVoucher(booking: DbBookingPayload): Soverei
     if (booking.lineItems && Array.isArray(booking.lineItems)) {
         for (let i = 0; i < booking.lineItems.length; i++) {
             const item = booking.lineItems[i];
-            if (item.itemType === 'EXPERIENCE' || item.itemType === 'WELLNESS_SPA' || item.itemType === 'TRANSFER') {
+            if (
+                item.itemType === 'EXPERIENCE' ||
+                item.itemType === 'WELLNESS_SPA' ||
+                item.itemType === 'TRANSFER'
+            ) {
                 inclusions.push({
                     id: item.id || `exp-item-${i}`,
                     title: item.title,
-                    description: item.description || 'Curated residential enclave experience addition.',
+                    description:
+                        item.description ||
+                        'Curated residential enclave experience addition.',
                 });
             }
         }
     }
 
-    if (booking.accommodationCategory?.privileges && Array.isArray(booking.accommodationCategory.privileges)) {
+    if (
+        booking.accommodationCategory?.privileges &&
+        Array.isArray(booking.accommodationCategory.privileges)
+    ) {
         for (let i = 0; i < booking.accommodationCategory.privileges.length; i++) {
             const priv = booking.accommodationCategory.privileges[i];
             inclusions.push({
                 id: `privilege-${i + 1}`,
                 title: priv,
-                description: 'Included complimentary privilege under active Sovereign Folio docket.',
+                description:
+                    'Included complimentary privilege under active Sovereign Folio docket.',
             });
         }
     }
@@ -395,25 +419,36 @@ export function mapBookingToSovereignVoucher(booking: DbBookingPayload): Soverei
             {
                 id: 'riva-transfer',
                 title: 'Private Riva Yacht Harbor Transfer',
-                description: 'Direct maritime tender from regional slipway to private Aurelia water gate.',
+                description:
+                    'Direct maritime tender from regional slipway to private Aurelia water gate.',
             },
             {
                 id: 'majordomo-service',
                 title: '24-Hour Residential Majordomo',
-                description: 'Continuous private butler attention, unpacking ceremony, and sommelier consultations.',
+                description:
+                    'Continuous private butler attention, unpacking ceremony, and sommelier consultations.',
             }
         );
     }
 
     // Host Resolution
     const majordomo = booking.assignedMajordomo;
-    const assignedHost: ResidenceHostLiaison = {
-        name: majordomo?.name || 'Matteo Moretti',
-        title: majordomo?.role === 'SOMMELIER' ? 'Head Sommelier & Sanctuary Host' : 'Senior Residential Majordomo',
-        avatarUrl: majordomo?.avatarUrl || '/garden-pavillion.png',
-    };
+    const assignedHost: ResidenceHostLiaison = majordomo
+        ? {
+              name: majordomo.name,
+              title:
+                  majordomo.role === 'SOMMELIER'
+                      ? 'Head Sommelier & Sanctuary Host'
+                      : 'Senior Residential Majordomo',
+              avatarUrl: majordomo.avatarUrl || `/sanctuaries/${booking.sanctuary.slug}.png`,
+          }
+        : {
+              name: 'Sanctuary Concierge Desk',
+              title: '24-Hour Residence Liaison',
+              avatarUrl: `/sanctuaries/${booking.sanctuary.slug}.png`,
+          };
 
-    // Payment Card Info
+    // Payment Card & Folio Info
     const cardLastFour = booking.folio?.cardLast4 || '8829';
     const cardIssuer = normalizeCardBrand(booking.folio?.cardBrand);
 
@@ -421,12 +456,23 @@ export function mapBookingToSovereignVoucher(booking: DbBookingPayload): Soverei
         currencySymbol,
         currencyCode: currency,
         suiteTariffTotal,
+        experiencesTotal,
+        sovereignDiscountTotal,
         cityTaxAndResortDues,
         hospitalityVatPercentage,
+        cleaningFee: booking.accommodationCategory?.cleaningFee || 0,
         hospitalityVatAmount,
         grandTotal,
+        depositPaid,
+        balanceDueAtCheckIn,
         isSettled,
+        folioStatus: booking.folio?.status,
+        paymentMethodType: booking.folio?.paymentMethodType,
+        gatewayReferenceId: booking.folio?.gatewayReferenceId ?? undefined,
         vatInvoiceNumber: `INV-${booking.bookingReference}`,
+        payments: Array.isArray(booking.folio?.payments)
+            ? (booking.folio.payments as VoucherFolioTransaction[])
+            : [],
     };
 
     return {
@@ -481,11 +527,11 @@ export function mapBookingToArrivalCalibration(booking: DbBookingPayload): Dynam
 
 export function mapBookingToArrivalCoordinates(booking: DbBookingPayload): ArrivalCoordinatesData {
     const sanctuary = booking.sanctuary;
-    const estateName = sanctuary?.name || 'Aurelia Sanctuary Positano';
-    const streetAddress = `${sanctuary?.city || 'Positano'}, ${sanctuary?.region || 'Amalfi Coast'}`;
-    const locality = `${sanctuary?.city || 'Positano'}, ${sanctuary?.region || 'Amalfi Coast'} (${sanctuary?.country || 'Italy'})`;
+    const estateName = sanctuary.name;
+    const streetAddress = `${sanctuary.city}, ${sanctuary.region}`;
+    const locality = `${sanctuary.city}, ${sanctuary.region} (${sanctuary.country})`;
     const postalCode = '84017';
-    const country = sanctuary?.country || 'Italy';
+    const country = sanctuary.country;
 
     const lat = sanctuary?.latitude ? `${sanctuary.latitude.toFixed(4)}°N` : '40.6281°N';
     const lng = sanctuary?.longitude ? `${sanctuary.longitude.toFixed(4)}°E` : '14.4850°E';
@@ -510,9 +556,6 @@ export function mapBookingToArrivalCoordinates(booking: DbBookingPayload): Arriv
     const conciergeDesk: DedicatedConciergeDesk = {
         title: '24-Hour Residential Concierge Desk',
         subtitle: 'Direct encrypted line for immediate itinerary calibrations, dining, and harbor transfers.',
-        liaisonName: majordomo?.name || 'Matteo Moretti',
-        liaisonRole: majordomo?.role === 'SOMMELIER' ? 'Head Sommelier & Sanctuary Liaison' : 'Head Majordomo & Portico Liaison',
-        liaisonAvatarUrl: majordomo?.avatarUrl || '/garden-pavillion.png',
         directHotlineDisplay: majordomo?.phone || sanctuary?.contactPhone || '+39 089 875 111',
         directHotlineTel: (majordomo?.phone || sanctuary?.contactPhone || '+39089875111').replace(/\s+/g, ''),
         secureEmail: majordomo?.email || sanctuary?.contactEmail || 'concierge.positano@aureliahotels.com',

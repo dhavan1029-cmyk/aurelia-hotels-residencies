@@ -12,7 +12,6 @@ import {
 import {
     SovereignVoucherCard,
     SovereignVoucherCardData,
-    sovereignVoucherDefaultData,
 } from '@/components/hotel/confirmation/SovereignVoucherCard';
 
 // Phase 3: Tailor Your Arrival Experience (Sensory & Transfer Calibration)
@@ -25,22 +24,21 @@ import {
 import {
     ArrivalCoordinatesAndConciergeSection,
     ArrivalCoordinatesData,
-    arrivalCoordinatesDefaultData,
 } from '@/components/hotel/confirmation/ArrivalCoordinatesAndConciergeSection';
 
 export interface ConfirmationPageProps {
     heroData?: ConfirmationHeroData;
-    voucherData?: SovereignVoucherCardData;
+    voucherData: SovereignVoucherCardData;
     calibrationData?: DynamicArrivalCalibrationData;
-    coordinatesData?: ArrivalCoordinatesData;
+    coordinatesData: ArrivalCoordinatesData;
     className?: string;
 }
 
 export function ConfirmationPage({
     heroData = confirmationHeroDefaultData,
-    voucherData = sovereignVoucherDefaultData,
+    voucherData,
     calibrationData,
-    coordinatesData = arrivalCoordinatesDefaultData,
+    coordinatesData,
     className = '',
 }: ConfirmationPageProps) {
 

@@ -1,167 +1,5 @@
 import { AccommodationNarrativeAndFloorplanData } from "../types/accommodations";
 
-const suite402NarrativeData: AccommodationNarrativeAndFloorplanData = {
-    sectionEyebrow: 'ATMOSPHERIC RESONANCE & NARRATIVE',
-    headline: 'Warm travertine, cedar grain, and unhurried coastal stillness.',
-    paragraphs: [
-        'Perched atop the southern cliffline, Suite 402 is an acoustic retreat calibrated for restorative peace. Honed ivory travertine remains soothingly cool beneath bare feet, while artisan cedar cabinetry fills the morning air with grounding woodland resin.',
-        'Designed in collaboration with coastal master craftsmen, the floor-to-ceiling retractable glass merges the sanctuary living salon with the boundless horizon. Here, light shifts continuously across chalky lime-washed walls, inviting contemplation at any hour.',
-    ],
-    features: [
-        {
-            title: 'South Exposure',
-            detail: 'Optimal diurnal warmth & sun',
-            icon: (
-                <svg
-                    className="w-4 h-4 text-[#8e763b]"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                >
-                    <circle cx="12" cy="12" r="5" />
-                    <line x1="12" y1="2" x2="12" y2="3" />
-                    <line x1="12" y1="21" x2="12" y2="23" />
-                    <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
-                    <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
-                    <line x1="1" y1="12" x2="3" y2="12" />
-                    <line x1="21" y1="12" x2="23" y2="12" />
-                    <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
-                    <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
-                </svg>
-            ),
-        },
-        {
-            title: 'Triple Glazing',
-            detail: 'Calm whisper sound isolation',
-            icon: (
-                <svg
-                    className="w-4 h-4 text-[#8e763b]"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                >
-                    <rect x="3" y="3" width="18" height="18" rx="2" />
-                    <line x1="9" y1="3" x2="9" y2="21" />
-                    <line x1="15" y1="3" x2="15" y2="21" />
-                </svg>
-            ),
-        },
-        {
-            title: 'Sommelier Vault',
-            detail: 'Controlled micro-cellar in suite',
-            icon: (
-                <svg
-                    className="w-4 h-4 text-[#8e763b]"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                >
-                    <path d="M8 22h8" />
-                    <path d="M12 11v11" />
-                    <path d="M19 3l-7 8-7-8h14z" />
-                </svg>
-            ),
-        },
-    ],
-    floorplanEyebrow: 'ARCHITECTURAL COMPOSITION',
-    floorplanTitle: '1:50 Spatial Floorplan',
-    grossFootprint: 'GROSS FOOTPRINT: 132 M²',
-    deckArea: 'DECK: 44 M²',
-    legendItems: [
-        {
-            colorClass: 'bg-[#bfa76f]',
-            label: 'Basalt Mineral Pool',
-        },
-        {
-            colorClass: 'bg-[#ded9ce]',
-            label: 'Freestanding Bath En-suite',
-        },
-        {
-            colorClass: 'bg-[#e5e0d4]',
-            label: 'Artisan Oak Living Salon',
-        },
-    ],
-    spatialMetrics: [
-        {
-            label: '132 m²',
-            sublabel: 'INTERIOR & DECK AREA',
-            icon: (
-                <svg
-                    className="w-5 h-5 text-[#8e763b]"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.6"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                >
-                    <path d="M3 21h18M3 7v14M21 7v14M3 7l9-4 9 4M9 21V12h6v9" />
-                </svg>
-            ),
-        },
-        {
-            label: 'King Bed',
-            sublabel: 'CUSTOM RAW SILK MAT',
-            icon: (
-                <svg
-                    className="w-5 h-5 text-[#8e763b]"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.6"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                >
-                    <path d="M2 19h20M4 19V9a2 2 0 012-2h12a2 2 0 012 2v10M2 14h20" />
-                </svg>
-            ),
-        },
-        {
-            label: '32°C Water',
-            sublabel: 'HEATED BASALT PLUNGE',
-            icon: (
-                <svg
-                    className="w-5 h-5 text-[#8e763b]"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.6"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                >
-                    <path d="M2 12h20M2 17h20M2 7h20" />
-                </svg>
-            ),
-        },
-        {
-            label: '180° Open',
-            sublabel: 'COASTAL PANORAMA',
-            icon: (
-                <svg
-                    className="w-5 h-5 text-[#8e763b]"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.6"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                >
-                    <circle cx="12" cy="12" r="3" />
-                    <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z" />
-                </svg>
-            ),
-        },
-    ],
-};
 
 export interface AccommodationNarrativeAndFloorplanProps {
     data?: AccommodationNarrativeAndFloorplanData;
@@ -170,10 +8,17 @@ export interface AccommodationNarrativeAndFloorplanProps {
 }
 
 export function AccommodationNarrativeAndFloorplanSection({
-    data = suite402NarrativeData,
+    data,
     onExploreFloorplanModal,
     className = '',
 }: AccommodationNarrativeAndFloorplanProps) {
+
+    if (!data) {
+        return <div className="text-center py-10 text-[#8e763b] font-sans font-semibold text-sm">
+            Accommodation narrative data is not available.
+        </div>;
+    }
+
     const {
         sectionEyebrow,
         headline,

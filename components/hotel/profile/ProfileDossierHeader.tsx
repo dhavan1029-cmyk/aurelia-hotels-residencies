@@ -40,27 +40,6 @@ export interface PatronDossierInfo {
     };
 }
 
-export const profileDossierDefaultData: PatronDossierInfo = {
-    fullName: 'Lady Katherine V. Beaumont',
-    folioNumber: 'AUR-8911-S',
-    membershipTier: 'SOVEREIGN PATRON • TIER I',
-    tierBadge: 'Tier I Sovereign Fellow',
-    provenanceNotice:
-        'Active Member since May 2021 • 14 Global Sanctuary Residencies • Swiss Data Confidentiality Protocol Level IV',
-    avatarUrl: '/garden-pavillion.png',
-    avatarAlt: 'Verified Sovereign Patron Lady Katherine V. Beaumont',
-    majordomo: {
-        name: 'Matteo Bellini',
-        title: 'Senior Majordomo & Sommelier',
-        statusText: 'Private Line Active',
-        locationText: 'Positano Cliffside Estate',
-        phoneDisplay: '+39 089 875 111',
-        phoneTel: '+39089875111',
-        avatarUrl: '/limestone-villa.png',
-        avatarAlt: 'Portrait of assigned Senior Majordomo Matteo Bellini',
-    }
-};
-
 export interface MajordomoTierConfig {
     badgePillText: string;
     badgePillClass: string;
@@ -93,9 +72,6 @@ export function getMajordomoTierConfig(
 ): MajordomoTierConfig {
     const normalized = (tier || 'SOVEREIGN_KEY').toUpperCase();
 
-    // -------------------------------------------------------------------------
-    // TIER 0: IMPERIAL HONORARY (Diplomatic VIP / Sovereign Fellow)
-    // -------------------------------------------------------------------------
     if (normalized.includes('IMPERIAL')) {
         return {
             badgePillText: 'GLOBAL CIP LINE 24/7 ACTIVE',
@@ -117,9 +93,6 @@ export function getMajordomoTierConfig(
         };
     }
 
-    // -------------------------------------------------------------------------
-    // TIER III: RESIDENT PATRON • EXPLORER TIER (Shared Concierge Desk)
-    // -------------------------------------------------------------------------
     if (normalized.includes('EXPLORER')) {
         return {
             badgePillText: 'DESK RELAY • STANDING BY',
@@ -141,9 +114,6 @@ export function getMajordomoTierConfig(
         };
     }
 
-    // -------------------------------------------------------------------------
-    // TIER I: SOVEREIGN KEY (Default Flagship Experience with Personal Majordomo)
-    // -------------------------------------------------------------------------
     return {
         badgePillText: 'PRIVATE LINE ACTIVE',
         badgePillClass: 'bg-[#f6f2ea] border border-[#ded9ce] text-[#24633b]',
@@ -165,17 +135,21 @@ export function getMajordomoTierConfig(
 }
 
 export interface ProfileDossierHeaderProps {
-    data?: PatronDossierInfo;
+    data: PatronDossierInfo;
     className?: string;
     onTabChange?: (tabId: ProfileNavTabId) => void;
     onContactMajordomo?: () => void;
+    onLogout?: () => void;
+    isLoggingOut?: boolean;
 }
 
 export function ProfileDossierHeader({
-    data = profileDossierDefaultData,
+    data,
     className = '',
     onTabChange,
     onContactMajordomo,
+    onLogout,
+    isLoggingOut = false,
 }: ProfileDossierHeaderProps) {
     const {
         fullName,
@@ -188,7 +162,7 @@ export function ProfileDossierHeader({
         majordomo,
     } = data;
 
-    const tabs : ProfileNavTab[] = [
+    const tabs: ProfileNavTab[] = [
         {
             id: 'sensory-calibration',
             label: 'Sensory & Room Calibration',
@@ -205,7 +179,7 @@ export function ProfileDossierHeader({
             id: 'security-access',
             label: 'Confidential Access & Security',
         },
-    ]
+    ];
 
     const [currentTab, setCurrentTab] = useState<ProfileNavTabId>('sensory-calibration');
 
@@ -225,7 +199,7 @@ export function ProfileDossierHeader({
                 <div className="max-w-360 mx-auto px-4 sm:px-8 lg:px-12 h-20 flex items-center justify-between gap-6">
                     {/* Brand Wordmark & Monogram Lockup */}
                     <Link href="/" className="flex flex-col group shrink-0">
-                        <Image src='/aurelia-logo-light.png' alt='aurelia logo' width={240} height={90}></Image>
+                        <Image src="/aurelia-logo-light.png" alt="aurelia logo" width={240} height={90} />
                     </Link>
 
                     {/* Desktop Enclave Navigation Links */}
@@ -247,8 +221,8 @@ export function ProfileDossierHeader({
                         </a>
                     </nav>
 
-                    {/* Patron Verified Status Capsule Pill */}
-                    <div className="flex items-center gap-3 shrink-0">
+                    {/* Patron Verified Status Capsule Pill & Sign Out */}
+                    <div className="flex items-center gap-3 sm:gap-4 shrink-0">
                         <div className="hidden sm:flex flex-col text-right">
                             <span className="text-[9px] font-mono uppercase tracking-[0.18em] text-[#8e763b] font-semibold leading-none">
                                 {membershipTier}
@@ -267,6 +241,17 @@ export function ProfileDossierHeader({
                                 className="object-cover object-center"
                             />
                         </div>
+
+                        {onLogout && (
+                            <button
+                                type="button"
+                                onClick={onLogout}
+                                disabled={isLoggingOut}
+                                className="px-3 py-2 border border-[#ded9ce] bg-white hover:bg-[#1f1e1d] hover:text-white hover:border-[#1f1e1d] text-[#6d6961] font-mono text-[9px] uppercase tracking-[0.18em] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                {isLoggingOut ? 'Signing Out...' : 'Sign Out'}
+                            </button>
+                        )}
                     </div>
                 </div>
             </div>
@@ -304,7 +289,7 @@ export function ProfileDossierHeader({
                     {/* Right: Assigned Personal Majordomo Host Card (Tier-Aware) */}
                     {(() => {
                         const tierConfig = getMajordomoTierConfig(membershipTier, majordomo);
-                    
+
                         return (
                             <div
                                 className={`w-full lg:w-auto p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shrink-0 transition-colors ${tierConfig.containerClass}`}
@@ -313,14 +298,14 @@ export function ProfileDossierHeader({
                                     {/* Majordomo Avatar with Tier Border */}
                                     <div className="relative w-12 h-12 overflow-hidden border border-[#bfa76f]/50 bg-[#f6f2ea] shadow-2xs shrink-0">
                                         <Image
-                                            src={tierConfig.avatarUrl}
+                                            src={'/sanctuaries/positano.png'}
                                             alt={tierConfig.avatarAlt}
                                             fill
                                             sizes="48px"
                                             className="object-cover object-center"
                                         />
                                     </div>
-                        
+
                                     <div className="space-y-0.5 min-w-0">
                                         <div className="flex items-center gap-1.5">
                                             <span className={`w-1.5 h-1.5 rounded-full ${tierConfig.indicatorDotClass}`} />
@@ -328,17 +313,17 @@ export function ProfileDossierHeader({
                                                 {tierConfig.badgePillText}
                                             </span>
                                         </div>
-                        
+
                                         <h3 className={`font-serif text-base tracking-tight leading-tight ${tierConfig.nameClass}`}>
                                             {tierConfig.hostName}
                                         </h3>
-                        
+
                                         <p className={`text-[11px] font-sans font-light leading-tight ${tierConfig.textMutedClass}`}>
-                                            • {tierConfig.hostRole} <br></br> • {tierConfig.locationNote}
+                                            • {tierConfig.hostRole} <br /> • {tierConfig.locationNote}
                                         </p>
                                     </div>
                                 </div>
-                        
+
                                 {/* Quick Contact Hotline & Dispatch Button */}
                                 <div className="flex items-center gap-2 pt-2 sm:pt-0 border-t sm:border-t-0 border-current/10">
                                     <a
@@ -359,7 +344,7 @@ export function ProfileDossierHeader({
                                         </svg>
                                         <span>{tierConfig.phoneDisplay}</span>
                                     </a>
-                        
+
                                     <button
                                         type="button"
                                         onClick={onContactMajordomo}
@@ -371,7 +356,6 @@ export function ProfileDossierHeader({
                             </div>
                         );
                     })()}
-
                 </div>
 
                 {/* ------------------------------------------------------------- */}
