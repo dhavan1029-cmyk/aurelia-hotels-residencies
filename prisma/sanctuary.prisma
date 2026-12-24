@@ -43,6 +43,7 @@ model DiningVenue {
   dressCode        String
   hours            String
   mediaData        Json
+  seatingOptions   Json?  
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
   sanctuary        Sanctuary @relation(fields: [sanctuaryId], references: [id], onDelete: Cascade)

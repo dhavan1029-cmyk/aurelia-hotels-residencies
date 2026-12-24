@@ -9,6 +9,7 @@ export interface HarborLogisticsAndSkipperRailProps {
 
 export function HarborLogisticsAndSkipperRail({ data }: HarborLogisticsAndSkipperRailProps) {
     const isDining = data.bookingType === 'DINING_RESERVATION';
+    const isMaritime = !isDining && Boolean(data.swellTelemetry);
 
     return (
         <aside
@@ -23,7 +24,7 @@ export function HarborLogisticsAndSkipperRail({ data }: HarborLogisticsAndSkippe
             <article className="bg-[#fcf9f4] border border-[#ded9ce] p-6 shadow-[0_4px_24px_rgba(31,30,29,0.03)] space-y-5">
                 <div className="flex items-center justify-between border-b border-[#ece7de] pb-3.5">
                     <span className="text-[9.5px] font-mono tracking-[0.2em] uppercase text-[#78756e]">
-                        {isDining ? 'MAÎTRE D’ & SOMMELIER' : 'VESSEL COMMAND'}
+                        {isDining ? 'MAÎTRE D’ & SOMMELIER' : isMaritime ? 'VESSEL COMMAND' : 'SANCTUARY HOST & DESK'}
                     </span>
                     <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 bg-[#f6f2ea] border border-[#ded9ce] text-[9px] font-mono tracking-[0.14em] uppercase text-[#1f1e1d]">
                         <span className="w-1.5 h-1.5 rounded-full bg-[#10b981] animate-pulse" />
@@ -68,7 +69,7 @@ export function HarborLogisticsAndSkipperRail({ data }: HarborLogisticsAndSkippe
 
                     <div className="text-right">
                         <span className="block text-[8.5px] font-mono uppercase tracking-[0.18em] text-[#78756e]">
-                            {isDining ? 'Salon Direct Line' : 'Harbor Liaison Phone'}
+                            {isDining ? 'Salon Direct Line' : isMaritime ? 'Harbor Liaison Phone' : 'Concierge Direct Line'}
                         </span>
                         <a
                             href={`tel:${data.captain.harborPhone.replace(/\s+/g, '')}`}
@@ -84,7 +85,7 @@ export function HarborLogisticsAndSkipperRail({ data }: HarborLogisticsAndSkippe
             <article className="bg-[#fcf9f4] border border-[#ded9ce] p-6 shadow-[0_4px_24px_rgba(31,30,29,0.03)] space-y-4">
                 <div className="flex items-center justify-between border-b border-[#ece7de] pb-3">
                     <span className="text-[9.5px] font-mono tracking-[0.2em] uppercase text-[#78756e]">
-                        {isDining ? 'SALON ARRIVAL PROTOCOL' : 'EMBARKATION PROTOCOL'}
+                        {isDining ? 'SALON ARRIVAL PROTOCOL' : isMaritime ? 'EMBARKATION PROTOCOL' : 'ARRIVAL PROTOCOL'}
                     </span>
                     <span className="text-[9.5px] font-mono tracking-[0.16em] uppercase text-[#8e763b]">
                         {data.embarkationProtocol.berthLabel}
@@ -94,7 +95,7 @@ export function HarborLogisticsAndSkipperRail({ data }: HarborLogisticsAndSkippe
                 <div className="relative w-full h-36 overflow-hidden border border-[#ded9ce] bg-[#ece7de]">
                     <Image
                         src={data.embarkationProtocol.mapImageUrl}
-                        alt={isDining ? 'Sanctuary Salon Coordinates' : 'Harbor Pontoon Mooring Coordinates'}
+                        alt={isDining ? 'Sanctuary Salon Coordinates' : isMaritime ? 'Harbor Pontoon Mooring Coordinates' : 'Sanctuary Arrival Coordinates'}
                         fill
                         className="object-cover object-center"
                     />

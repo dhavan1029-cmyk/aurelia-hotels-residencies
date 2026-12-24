@@ -9,7 +9,9 @@ import type {
     DepartureSlotOption,
     ExperienceProvisionOption,
     DiningVenueContextDetails,
+    TableSeatingOption,
 } from '@/components/hotel/experiences/checkout/ExperienceSchedulingForm';
+import { CountryIso2 } from '@/app/generated/prisma/enums';
 
 // ============================================================================
 // 1. TYPE CONTRACTS & PROPS
@@ -28,6 +30,8 @@ export interface ExperienceCheckoutPageProps {
         slug: string;
         title: string;
         category: string;
+        sanctuarySlug?: string;
+        seatingOptions?: TableSeatingOption[];
         priceFrom: number;
         imageUrl: string;
         durationLabel?: string;
@@ -37,12 +41,14 @@ export interface ExperienceCheckoutPageProps {
         maxPartySize?: number;
     };
     activeStay: ActiveStayFolioInfo | null;
+    eligibleStays?: ActiveStayFolioInfo[];
     departureSlots: DepartureSlotOption[];
     provisions: ExperienceProvisionOption[];
     initialUser?: {
         name?: string;
         email?: string;
         phone?: string;
+        countryIso?: CountryIso2;
     } | null;
 }
 
@@ -60,6 +66,7 @@ export function ExperienceCheckoutPage({
     diningDetails,
     experience,
     activeStay,
+    eligibleStays = [],
     departureSlots,
     provisions,
     initialUser,
@@ -68,21 +75,21 @@ export function ExperienceCheckoutPage({
         <div className="min-h-screen bg-[#fcf9f4] text-[#1f1e1d] flex flex-col">
             {/* 1. Institutional Checkout Header */}
             <ExperienceCheckoutHeader
-                // bookingType={bookingType}
                 sanctuarySlug={sanctuarySlug}
-                // sanctuaryName={sanctuaryName}
                 patronName={patronDisplayName}
-                // michelinStars={michelinStars}
-                // diningVenueName={diningVenueName}
             />
 
             {/* 2. Main Interactive Checkout Workspace */}
-            <main className="flex-1 w-full max-w-360 mx-auto px-4 sm:px-8 lg:px-12 py-8 lg:py-12">
+            <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 py-8 lg:py-12">
                 <ExperienceCheckoutCoordinator
                     bookingType={bookingType}
                     diningDetails={diningDetails}
-                    experience={experience}
+                    experience={{
+                        ...experience,
+                        sanctuarySlug: experience.sanctuarySlug || sanctuarySlug,
+                    }}
                     activeStay={activeStay}
+                    eligibleStays={eligibleStays}
                     departureSlots={departureSlots}
                     provisions={provisions}
                     initialUser={initialUser}

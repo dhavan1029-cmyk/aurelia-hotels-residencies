@@ -8,6 +8,8 @@ export interface SingleDateCalendarProps {
     selectedDateIso: string | null;
     onSelectDate: (isoDate: string) => void;
     onClose: () => void;
+    minDateIso?: string | null;
+    maxDateIso?: string | null;
     maxMonthsAhead?: number;
     className?: string;
 }
@@ -19,6 +21,8 @@ export function SingleDateCalendar({
     selectedDateIso,
     onSelectDate,
     onClose,
+    minDateIso,
+    maxDateIso,
     maxMonthsAhead = 18,
     className = '',
 }: SingleDateCalendarProps) {
@@ -30,29 +34,72 @@ export function SingleDateCalendar({
         return d;
     }, []);
 
-    const maxDate = useMemo(function () {
+    const todayIso = useMemo(function () {
+        return toISODate(today);
+    }, [today]);
+
+    const defaultMaxDate = useMemo(function () {
         const d = new Date(today);
         d.setMonth(d.getMonth() + maxMonthsAhead);
         return d;
     }, [today, maxMonthsAhead]);
 
-    const todayIso = useMemo(function () {
-        return toISODate(today);
-    }, [today]);
+    const defaultMaxDateIso = useMemo(function () {
+        return toISODate(defaultMaxDate);
+    }, [defaultMaxDate]);
 
-    const maxDateIso = useMemo(function () {
-        return toISODate(maxDate);
-    }, [maxDate]);
+    const effectiveMinDateIso = useMemo(function () {
+        if (minDateIso && minDateIso > todayIso) {
+            return minDateIso;
+        }
+        return todayIso;
+    }, [minDateIso, todayIso]);
+
+    const effectiveMaxDateIso = useMemo(function () {
+        if (maxDateIso && maxDateIso < defaultMaxDateIso) {
+            return maxDateIso;
+        }
+        return defaultMaxDateIso;
+    }, [maxDateIso, defaultMaxDateIso]);
+
+    const effectiveMinDate = useMemo(function () {
+        const parsed = parseISODate(effectiveMinDateIso);
+        return isNaN(parsed.getTime()) ? today : parsed;
+    }, [effectiveMinDateIso, today]);
+
+    const effectiveMaxDate = useMemo(function () {
+        const parsed = parseISODate(effectiveMaxDateIso);
+        return isNaN(parsed.getTime()) ? defaultMaxDate : parsed;
+    }, [effectiveMaxDateIso, defaultMaxDate]);
 
     const [viewMonth, setViewMonth] = useState<Date>(function () {
-        if (selectedDateIso) {
+        if (
+            selectedDateIso &&
+            selectedDateIso >= effectiveMinDateIso &&
+            selectedDateIso <= effectiveMaxDateIso
+        ) {
             const parsed = parseISODate(selectedDateIso);
-            if (!isNaN(parsed.getTime()) && parsed >= today && parsed <= maxDate) {
+            if (!isNaN(parsed.getTime())) {
                 return new Date(parsed.getFullYear(), parsed.getMonth(), 1);
             }
         }
-        return new Date(today.getFullYear(), today.getMonth(), 1);
+        return new Date(effectiveMinDate.getFullYear(), effectiveMinDate.getMonth(), 1);
     });
+
+    useEffect(function () {
+        if (
+            selectedDateIso &&
+            selectedDateIso >= effectiveMinDateIso &&
+            selectedDateIso <= effectiveMaxDateIso
+        ) {
+            const parsed = parseISODate(selectedDateIso);
+            if (!isNaN(parsed.getTime())) {
+                setViewMonth(new Date(parsed.getFullYear(), parsed.getMonth(), 1));
+                return;
+            }
+        }
+        setViewMonth(new Date(effectiveMinDate.getFullYear(), effectiveMinDate.getMonth(), 1));
+    }, [selectedDateIso, effectiveMinDateIso, effectiveMaxDateIso, effectiveMinDate]);
 
     useEffect(function () {
         if (!isOpen) return;
@@ -73,14 +120,14 @@ export function SingleDateCalendar({
     }, [isOpen, onClose]);
 
     const canGoPrev =
-        viewMonth.getFullYear() > today.getFullYear() ||
-        (viewMonth.getFullYear() === today.getFullYear() &&
-            viewMonth.getMonth() > today.getMonth());
+        viewMonth.getFullYear() > effectiveMinDate.getFullYear() ||
+        (viewMonth.getFullYear() === effectiveMinDate.getFullYear() &&
+            viewMonth.getMonth() > effectiveMinDate.getMonth());
 
     const canGoNext =
-        viewMonth.getFullYear() < maxDate.getFullYear() ||
-        (viewMonth.getFullYear() === maxDate.getFullYear() &&
-            viewMonth.getMonth() < maxDate.getMonth());
+        viewMonth.getFullYear() < effectiveMaxDate.getFullYear() ||
+        (viewMonth.getFullYear() === effectiveMaxDate.getFullYear() &&
+            viewMonth.getMonth() < effectiveMaxDate.getMonth());
 
     const calendarDays = useMemo(function () {
         const year = viewMonth.getFullYear();
@@ -105,6 +152,8 @@ export function SingleDateCalendar({
         month: 'long',
         year: 'numeric',
     });
+
+    const isStayConstrained = Boolean(minDateIso || maxDateIso);
 
     return (
         <div
@@ -157,7 +206,7 @@ export function SingleDateCalendar({
                 {calendarDays.map(function (cell) {
                     if (cell.day === null) return <div key={cell.iso} className="h-8" />;
 
-                    const isDisabled = cell.iso < todayIso || cell.iso > maxDateIso;
+                    const isDisabled = cell.iso < effectiveMinDateIso || cell.iso > effectiveMaxDateIso;
                     const isSelected = cell.iso === selectedDateIso;
                     const isToday = cell.iso === todayIso;
 
@@ -187,7 +236,7 @@ export function SingleDateCalendar({
 
             {/* Footer */}
             <div className="pt-2 border-t border-[#f2ede4] flex items-center justify-between text-[10px] font-mono text-[#78756e]">
-                <span>18-MONTH HORIZON</span>
+                <span>{isStayConstrained ? 'STAY WINDOW' : '18-MONTH HORIZON'}</span>
                 <button
                     type="button"
                     onClick={onClose}

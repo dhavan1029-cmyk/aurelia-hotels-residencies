@@ -47,7 +47,7 @@ export default async function CheckoutPage({ searchParams }: CheckoutRouteProps)
     const suiteSlug = params.accommodation?.trim();
 
     if (!suiteSlug) {
-        redirect('/accommodations');
+        redirect('/accommodations?sanctuary=positano');
     }
 
     const authenticatedUser = await getAuthenticatedUser({ include: {
@@ -89,7 +89,7 @@ export default async function CheckoutPage({ searchParams }: CheckoutRouteProps)
     });
 
     if (!accommodation) {
-        redirect('/accommodations');
+        redirect('/accommodations?sanctuary=positano');
     }
 
     const sanctuary = accommodation.sanctuary;

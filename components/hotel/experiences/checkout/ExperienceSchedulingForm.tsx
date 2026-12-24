@@ -14,6 +14,7 @@ export interface DepartureSlotOption {
     id: string;
     label: string; // e.g. "MORNING SUNRISE CRUISE" or "TWILIGHT CLIFFSIDE SEATING"
     timeDisplay: string; // e.g. "08:30 AM" or "07:30 PM"
+    time: string;
     description: string;
 }
 
@@ -36,6 +37,23 @@ export interface DiningVenueContextDetails {
     cuisineType: string;
     dressCode?: string;
     michelinStars?: number | null;
+}
+
+interface Section02Copy {
+    heading: string;
+    curatorBadge: string;
+    checklistLabel: string;
+    directivesLabel: string;
+    directivesPlaceholder: string;
+    directivesHelper: string;
+}
+
+interface CategoryExperienceCopy {
+    statusBadge: string;
+    partySuffix: string;
+    manifestSubtitle: string;
+    passEmailLabel: string;
+    termsCopy: string;
 }
 
 export interface ExperienceSchedulingFormValues {
@@ -61,17 +79,22 @@ export interface ExperienceSchedulingFormValues {
 
 export interface ExperienceSchedulingFormProps {
     bookingType?: 'EXPERIENCE' | 'DINING_RESERVATION';
+    experienceCategory?: string;
+    sanctuarySlug?: string;
+    seatingOptions?: TableSeatingOption[];
     diningDetails?: DiningVenueContextDetails;
     values: ExperienceSchedulingFormValues;
     departureSlots: DepartureSlotOption[];
     provisions: ExperienceProvisionOption[];
     currencySymbol?: string;
+    minDateIso?: string | null;
+    maxDateIso?: string | null;
     onChange: (updated: Partial<ExperienceSchedulingFormValues>) => void;
     disabled?: boolean;
 }
 
 // ============================================================================
-// 2. HELPER: Format ISO Date into Editorial Presentation
+// 2. HELPERS: Date Formatting, Seating Fallbacks & Category-Aware Copy
 // ============================================================================
 
 function formatEditorialDateDisplay(isoDate: string): string {
@@ -89,23 +112,202 @@ function formatEditorialDateDisplay(isoDate: string): string {
     }
 }
 
-const DEFAULT_SEATING_OPTIONS: TableSeatingOption[] = [
+function isMaritimeCategory(experienceCategory?: string): boolean {
+    const normalized = (experienceCategory || '').toLowerCase();
+    return (
+        normalized.includes('maritime') ||
+        normalized.includes('marine') ||
+        normalized.includes('yacht') ||
+        normalized.includes('nautical') ||
+        normalized.includes('sail') ||
+        normalized.includes('riva') ||
+        normalized.includes('cruise')
+    );
+}
+
+function isWellnessCategory(experienceCategory?: string): boolean {
+    const normalized = (experienceCategory || '').toLowerCase();
+    return (
+        normalized.includes('wellness') ||
+        normalized.includes('spa') ||
+        normalized.includes('thermal') ||
+        normalized.includes('thalasso') ||
+        normalized.includes('caldarium')
+    );
+}
+
+function resolveSection02Copy(
+    bookingType: 'EXPERIENCE' | 'DINING_RESERVATION',
+    experienceCategory?: string
+): Section02Copy {
+    if (bookingType === 'DINING_RESERVATION') {
+        return {
+            heading: 'Table Staging & Sommelier Cellar Pairings',
+            curatorBadge: 'CURATED BY HEAD SOMMELIER ROBERTO',
+            checklistLabel: 'CURATED CELLAR & TASTING ADD-ONS',
+            directivesLabel: 'GASTRONOMIC DIRECTIVES & DIETARY RESTRICTIONS',
+            directivesPlaceholder:
+                'Specify severe allergies, shellfish / gluten intolerances, rare vintage decanting requests, or anniversary table celebrations...',
+            directivesHelper:
+                'Executive Chef & Sommelier review directives upon table staging.',
+        };
+    }
+
+    if (isMaritimeCategory(experienceCategory)) {
+        return {
+            heading: 'Maritime & Gastronomic Calibrations',
+            curatorBadge: 'CURATED BY HEAD SOMMELIER ROBERTO',
+            checklistLabel: 'ON-BOARD PROVISIONS',
+            directivesLabel: 'GASTRONOMIC DIRECTIVES & MARITIME REQUESTS',
+            directivesPlaceholder:
+                'Specify allergies, preferred mineral vintages (San Pellegrino / Acqua Panna), music preferences, or anniversary toasts...',
+            directivesHelper:
+                'Captain & Sommelier review all inscriptions 3 hours prior to dock departure.',
+        };
+    }
+
+    if (isWellnessCategory(experienceCategory)) {
+        return {
+            heading: 'Sensory & Thermal Calibrations',
+            curatorBadge: 'CURATED BY SANCTUARY SPA DIRECTOR',
+            checklistLabel: 'RITUAL ENHANCEMENTS',
+            directivesLabel: 'SENSORY & THERMAL DIRECTIVES',
+            directivesPlaceholder:
+                'Specify preferred essential oil notes, thermal water temperature preferences, pressure level, or sensitivities...',
+            directivesHelper:
+                'Spa Director & Master Therapist prepare your chamber 2 hours prior to arrival.',
+        };
+    }
+
+    return {
+        heading: 'Bespoke Expedition Calibrations',
+        curatorBadge: 'CURATED BY SANCTUARY CONCIERGE',
+        checklistLabel: 'CURATED ADD-ONS',
+        directivesLabel: 'BESPOKE DIRECTIVES & PREFERENCES',
+        directivesPlaceholder:
+            'Specify dietary notes, pace preferences, private photography requests, or commemorative occasions...',
+        directivesHelper:
+            'Your dedicated Sanctuary Liaison reviews all preferences prior to departure.',
+    };
+}
+
+function resolveCategoryExperienceCopy(experienceCategory?: string): CategoryExperienceCopy {
+    if (isMaritimeCategory(experienceCategory)) {
+        return {
+            statusBadge: 'CLEAR TIDE & BLUE HORIZON',
+            partySuffix: 'Aboard',
+            manifestSubtitle: 'Private Charter Manifest',
+            passEmailLabel: 'NAUTICAL PASS INSCRIPTION EMAIL',
+            termsCopy:
+                'I confirm authorization for the Aurelia Maritime Charter, weather safety clearances, and cancellation protocol (48h courtesy notice). In the event of adverse swell, harbor master will reschedule to next available daylight tide or annul with zero folio impact.',
+        };
+    }
+
+    if (isWellnessCategory(experienceCategory)) {
+        return {
+            statusBadge: 'PRIVATE THERMAL SANCTUARY',
+            partySuffix: 'Reserved',
+            manifestSubtitle: 'Private Spa Ritual Manifest',
+            passEmailLabel: 'THERMAL PASS INSCRIPTION EMAIL',
+            termsCopy:
+                'I confirm my thermal ritual reservation, health & sensory advisories, and the 24h courtesy cancellation policy. Chambers are prepared exclusively for your party prior to arrival.',
+        };
+    }
+
+    return {
+        statusBadge: 'CURATED SANCTUARY EXPEDITION',
+        partySuffix: 'Reserved',
+        manifestSubtitle: 'Private Expedition Manifest',
+        passEmailLabel: 'EXPERIENCE PASS INSCRIPTION EMAIL',
+        termsCopy:
+            'I confirm my private expedition reservation, sanctuary guide allocation, and the 48h courtesy cancellation policy. In the event of inclement conditions, your Sanctuary Liaison will reschedule or annul with zero folio impact.',
+    };
+}
+
+const SANCTUARY_SEATING_FALLBACKS: Record<string, TableSeatingOption[]> = {
+    'sanctuary-positano': [
+        {
+            id: 'cliffside-terrace',
+            label: 'CLIFFSIDE EDGE TERRACE',
+            description: 'First-line panoramic horizon view overlooking the Tyrrhenian Sea.',
+        },
+        {
+            id: 'sommelier-alcove',
+            label: 'PRIVATE CELLAR ALCOVE',
+            description: 'Historic Roman limestone vault with dedicated master sommelier service.',
+        },
+        {
+            id: 'interior-loggia',
+            label: 'SANCTUARY PANORAMIC LOGGIA',
+            description: 'Acoustically secluded indoor salon with floor-to-ceiling glass arches.',
+        },
+    ],
+    'sanctuary-engadin': [
+        {
+            id: 'glacier-window',
+            label: 'GLACIER OBSERVATORY WINDOW',
+            description: 'Panoramic alpine glass framing the snow-covered Bernina peaks.',
+        },
+        {
+            id: 'stone-pine-stube',
+            label: 'HERITAGE STONE-PINE STUBE',
+            description: 'Centuries-old Swiss timbered dining room with warm candlelight.',
+        },
+        {
+            id: 'hearthside-alcove',
+            label: 'HEARTHSIDE ALCOVE',
+            description: 'Intimate granite fireside seating with private sommelier attention.',
+        },
+    ],
+    'sanctuary-antibes': [
+        {
+            id: 'umbrella-pine-terrace',
+            label: 'UMBRELLA PINE TERRACE',
+            description: 'Candlelit Provençal terrace beneath ancient Mediterranean pines.',
+        },
+        {
+            id: 'cove-deck',
+            label: 'WATERFRONT COVE DECK',
+            description: 'Limestone seaside seating steps from the turquoise Mediterranean.',
+        },
+        {
+            id: 'garden-salon',
+            label: 'PROVENÇAL GARDEN SALON',
+            description: 'Secluded indoor-outdoor salon opening onto the walled rose garden.',
+        },
+    ],
+};
+
+const NEUTRAL_SEATING_FALLBACK: TableSeatingOption[] = [
     {
-        id: 'cliffside-terrace',
-        label: 'CLIFFSIDE EDGE TERRACE',
-        description: 'First-line panoramic horizon view overlooking the Faraglioni spires.',
+        id: 'main-salon',
+        label: 'MAIN DINING SALON',
+        description: 'Signature sanctuary dining room with curated table staging.',
     },
     {
-        id: 'sommelier-alcove',
-        label: 'PRIVATE CELLAR ALCOVE',
-        description: 'Historic Roman limestone vault with dedicated master sommelier service.',
+        id: 'terrace-seating',
+        label: 'OUTDOOR TERRACE',
+        description: 'Open-air sanctuary seating with panoramic views.',
     },
     {
-        id: 'interior-loggia',
-        label: 'SANCTUARY PANORAMIC LOGGIA',
-        description: 'Acoustically secluded indoor salon with floor-to-ceiling glass arches.',
+        id: 'private-alcove',
+        label: 'PRIVATE SOMMELIER ALCOVE',
+        description: 'Acoustically secluded table with dedicated cellar service.',
     },
 ];
+
+function resolveSeatingOptions(
+    dbOptions?: TableSeatingOption[],
+    sanctuarySlug?: string
+): TableSeatingOption[] {
+    if (Array.isArray(dbOptions) && dbOptions.length > 0) {
+        return dbOptions;
+    }
+    if (sanctuarySlug && SANCTUARY_SEATING_FALLBACKS[sanctuarySlug]) {
+        return SANCTUARY_SEATING_FALLBACKS[sanctuarySlug];
+    }
+    return NEUTRAL_SEATING_FALLBACK;
+}
 
 // ============================================================================
 // 3. EXPERIENCE & DINING SCHEDULING FORM COMPONENT
@@ -113,15 +315,33 @@ const DEFAULT_SEATING_OPTIONS: TableSeatingOption[] = [
 
 export function ExperienceSchedulingForm({
     bookingType = 'EXPERIENCE',
+    experienceCategory,
+    sanctuarySlug,
+    seatingOptions,
     diningDetails,
     values,
     departureSlots,
     provisions,
     currencySymbol = '€',
+    minDateIso,
+    maxDateIso,
     onChange,
     disabled = false,
 }: ExperienceSchedulingFormProps) {
     const isDining = bookingType === 'DINING_RESERVATION';
+
+    const resolvedSeatingOptions = useMemo(function () {
+        return resolveSeatingOptions(seatingOptions, sanctuarySlug);
+    }, [seatingOptions, sanctuarySlug]);
+
+    const section02Copy = useMemo(function () {
+        return resolveSection02Copy(bookingType, experienceCategory);
+    }, [bookingType, experienceCategory]);
+
+    const categoryCopy = useMemo(function () {
+        return resolveCategoryExperienceCopy(experienceCategory);
+    }, [experienceCategory]);
+
     const [isCalendarOpen, setIsCalendarOpen] = useState<boolean>(false);
     const datePickerContainerRef = useRef<HTMLDivElement>(null);
 
@@ -180,7 +400,6 @@ export function ExperienceSchedulingForm({
     }
 
     function handlePhoneChange(result: StrictValidationResult) {
-        // console.log('Phone change result:', result);
         onChange({
             directPhoneCountryCode: result.callingCode,
             directPhoneNumber: result.cleanNationalDigits || result.e164Formatted,
@@ -225,8 +444,8 @@ export function ExperienceSchedulingForm({
                             </>
                         ) : (
                             <>
-                                <span>☀</span>
-                                <span>CLEAR TIDE &amp; BLUE HORIZON</span>
+                                <span>✦</span>
+                                <span>{categoryCopy.statusBadge}</span>
                             </>
                         )}
                     </div>
@@ -238,7 +457,7 @@ export function ExperienceSchedulingForm({
                     <div ref={datePickerContainerRef} className="relative space-y-2">
                         <div className="flex items-center justify-between">
                             <span className="block text-[10px] font-mono tracking-[0.22em] uppercase text-[#716f6a]">
-                                {isDining ? 'RESERVED DINING DATE' : 'RESERVED DEPARTURE DATE'}
+                                {isDining ? 'RESERVED DINING DATE' : 'RESERVED EXPERIENCE DATE'}
                             </span>
                             {!values.isDateLocked && (
                                 <button
@@ -292,7 +511,7 @@ export function ExperienceSchedulingForm({
                                 </svg>
                                 <div>
                                     <p className="text-sm font-sans font-medium text-[#1f1e1d]">
-                                        {values.selectedDateDisplay || (isDining ? 'Select Dining Date' : 'Select Date of Departure')}
+                                        {values.selectedDateDisplay || (isDining ? 'Select Dining Date' : 'Select Date')}
                                     </p>
                                     {values.stayNightContext && (
                                         <p className="text-[11px] text-[#716f6a] mt-0.5">
@@ -321,6 +540,8 @@ export function ExperienceSchedulingForm({
                                 <SingleDateCalendar
                                     isOpen={isCalendarOpen && !values.isDateLocked}
                                     selectedDateIso={resolvedDateIso}
+                                    minDateIso={minDateIso}
+                                    maxDateIso={maxDateIso}
                                     onSelectDate={handleSelectSingleDate}
                                     onClose={function () {
                                         setIsCalendarOpen(false);
@@ -357,12 +578,12 @@ export function ExperienceSchedulingForm({
                                     <p className="text-sm font-sans font-medium text-[#1f1e1d]">
                                         {values.guestsCount}{' '}
                                         {values.guestsCount === 1 ? 'Guest' : 'Guests'}{' '}
-                                        {isDining ? 'at Table' : 'Aboard'}
+                                        {isDining ? 'at Table' : categoryCopy.partySuffix}
                                     </p>
                                     <p className="text-[11px] text-[#716f6a] mt-0.5">
                                         {isDining
                                             ? diningDetails?.dressCode || 'Formal Evening Attire'
-                                            : 'Private Charter Manifest'}
+                                            : categoryCopy.manifestSubtitle}
                                     </p>
                                 </div>
                             </div>
@@ -401,7 +622,7 @@ export function ExperienceSchedulingForm({
                 {/* Departure Window / Seating Service Selector */}
                 <div className="space-y-2.5 pt-1">
                     <span className="block text-[10px] font-mono tracking-[0.22em] uppercase text-[#716f6a]">
-                        {isDining ? 'SELECT SEATING SERVICE / TABLE TIME' : 'SELECT DEPARTURE WINDOW'}
+                        {isDining ? 'SELECT SEATING SERVICE / TABLE TIME' : 'SELECT PREFERRED SESSION'}
                     </span>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -449,7 +670,7 @@ export function ExperienceSchedulingForm({
             </section>
 
             {/* ===================================================================== */}
-            {/* SECTION 02.0: GASTRONOMIC & CELLAR CALIBRATIONS / PROVISIONS         */}
+            {/* SECTION 02.0: CATEGORY-AWARE CALIBRATIONS & PROVISIONS                */}
             {/* ===================================================================== */}
             <section
                 aria-labelledby="section-02-heading"
@@ -465,14 +686,12 @@ export function ExperienceSchedulingForm({
                             id="section-02-heading"
                             className="font-serif text-xl sm:text-2xl text-[#1f1e1d] font-normal tracking-tight"
                         >
-                            {isDining
-                                ? 'Table Staging & Sommelier Cellar Pairings'
-                                : 'Maritime & Gastronomic Calibrations'}
+                            {section02Copy.heading}
                         </h2>
                     </div>
 
                     <span className="text-[10px] font-mono tracking-[0.2em] uppercase text-[#716f6a]">
-                        CURATED BY HEAD SOMMELIER ROBERTO
+                        {section02Copy.curatorBadge}
                     </span>
                 </div>
 
@@ -483,10 +702,10 @@ export function ExperienceSchedulingForm({
                             TABLE SEATING PLACEMENT
                         </span>
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                            {DEFAULT_SEATING_OPTIONS.map(function (option) {
+                            {resolvedSeatingOptions.map(function (option, index) {
                                 const isCurrent =
                                     values.tableSeatingPreference === option.label ||
-                                    (!values.tableSeatingPreference && option.id === 'cliffside-terrace');
+                                    (!values.tableSeatingPreference && index === 0);
 
                                 return (
                                     <button
@@ -515,11 +734,11 @@ export function ExperienceSchedulingForm({
                     </div>
                 )}
 
-                {/* Provisions / Sommelier Pairings Checklist */}
+                {/* Provisions / Ritual Enhancements / Sommelier Pairings Checklist */}
                 {provisions.length > 0 && (
                     <div className="space-y-3">
                         <span className="block text-[10px] font-mono tracking-[0.22em] uppercase text-[#716f6a]">
-                            {isDining ? 'CURATED CELLAR & TASTING ADD-ONS' : 'ON-BOARD PROVISIONS'}
+                            {section02Copy.checklistLabel}
                         </span>
                         {provisions.map(function (item) {
                             const isChecked = values.selectedProvisionIds.includes(item.id);
@@ -564,15 +783,13 @@ export function ExperienceSchedulingForm({
                     </div>
                 )}
 
-                {/* Gastronomic Directives Textarea */}
+                {/* Directives Textarea */}
                 <div className="space-y-2 pt-1">
                     <label
                         htmlFor="gastronomic-directives"
                         className="block text-[10px] font-mono tracking-[0.22em] uppercase text-[#716f6a]"
                     >
-                        {isDining
-                            ? 'GASTRONOMIC DIRECTIVES & DIETARY RESTRICTIONS'
-                            : 'GASTRONOMIC DIRECTIVES & MARITIME REQUESTS'}
+                        {section02Copy.directivesLabel}
                     </label>
                     <textarea
                         id="gastronomic-directives"
@@ -582,17 +799,11 @@ export function ExperienceSchedulingForm({
                         onChange={function (e) {
                             onChange({ gastronomicDirectives: e.target.value });
                         }}
-                        placeholder={
-                            isDining
-                                ? 'Specify severe allergies, shellfish / gluten intolerances, rare vintage decanting requests, or anniversary table celebrations...'
-                                : 'Specify allergies, preferred mineral vintages (San Pellegrino / Acqua Panna), music preferences, or anniversary toasts...'
-                        }
+                        placeholder={section02Copy.directivesPlaceholder}
                         className="w-full bg-[#f6f3ee] border border-[#e8e4dc] focus:border-[#8e763b] focus:bg-white focus:outline-none p-3.5 text-xs text-[#1f1e1d] placeholder:text-[#a4a199] transition-colors"
                     />
                     <p className="text-[11px] text-[#716f6a]">
-                        {isDining
-                            ? 'Executive Chef & Sommelier review directives upon table staging.'
-                            : 'Captain & Sommelier review all inscriptions 3 hours prior to dock departure.'}
+                        {section02Copy.directivesHelper}
                     </p>
                 </div>
             </section>
@@ -669,14 +880,12 @@ export function ExperienceSchedulingForm({
                     {/* Direct Telephony using SovereignPhoneInput */}
                     <div className="space-y-1.5 md:col-span-2">
                         <SovereignPhoneInput
-                            selectedIso={values.directPhoneIso || 'GB'}
+                            selectedIso={values.directPhoneIso}
                             value={values.directPhoneNumber}
                             label="DIRECT TELEPHONY (MAJORDOMO SMS)"
                             disabled={disabled}
                             required={true}
                             onChange={handlePhoneChange}
-                            // If your SovereignPhoneInput uses onCountryChange:
-                            // onCountryChange={(iso) => onChange({ directPhoneIso: iso })}
                         />
                     </div>
 
@@ -688,7 +897,7 @@ export function ExperienceSchedulingForm({
                         >
                             {isDining
                                 ? 'GASTRONOMIC DOCKET & PASS EMAIL'
-                                : 'NAUTICAL PASS INSCRIPTION EMAIL'}
+                                : categoryCopy.passEmailLabel}
                         </label>
                         <input
                             id="nautical-pass-email"
@@ -717,7 +926,7 @@ export function ExperienceSchedulingForm({
                     <span className="text-xs text-[#52504b] leading-relaxed">
                         {isDining
                             ? 'I confirm table reservation guidelines, adherence to sanctuary dress code standards, and the 24h courtesy cancellation policy. Table holds are guaranteed for 20 minutes past the designated seating service.'
-                            : 'I confirm authorization for the Aurelia Maritime Charter, weather safety clearances, and cancellation protocol (48h courtesy notice). In the event of adverse swell, harbor master will reschedule to next available daylight tide or annul with zero folio impact.'}
+                            : categoryCopy.termsCopy}
                     </span>
                 </label>
             </section>
@@ -725,4 +934,4 @@ export function ExperienceSchedulingForm({
     );
 }
 
-export default ExperienceSchedulingForm
+export default ExperienceSchedulingForm;

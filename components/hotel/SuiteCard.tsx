@@ -157,7 +157,7 @@ export function SuiteCard({
     if (variant === 'master-featured' || variant === 'featured') {
         return (
             <article
-                className={`w-full bg-white border border-[#e8e4dc] -2xl overflow-hidden shadow-[0_4px_30px_rgba(0,0,0,0.03)] grid grid-cols-1 lg:grid-cols-12 transition-all duration-500 hover:border-[#8e763b]/50 hover:shadow-[0_12px_36px_rgba(31,30,29,0.06)] ${className}`}
+                className={`w-full bg-white border border-[#e8e4dc] overflow-hidden shadow-[0_4px_30px_rgba(0,0,0,0.03)] grid grid-cols-1 lg:grid-cols-12 transition-all duration-500 hover:border-[#8e763b]/50 hover:shadow-[0_12px_36px_rgba(31,30,29,0.06)] ${className}`}
             >
                 {/* Left 7 Columns: Media Container with Badges, Valet Banner & Photo Counter */}
                 <div className="lg:col-span-7 relative min-h-95 sm:min-h-115 lg:min-h-125 bg-[#eeeae2] overflow-hidden group">
@@ -333,7 +333,7 @@ export function SuiteCard({
     // -------------------------------------------------------------------------
     return (
         <article
-            className={`w-full bg-white border border-[#e8e4dc] -2xl overflow-hidden shadow-[0_4px_24px_rgba(0,0,0,0.03)] hover:shadow-[0_12px_32px_rgba(31,30,29,0.06)] hover:border-[#8e763b]/50 transition-all duration-500 flex flex-col justify-between group ${className}`}
+            className={`w-full bg-white border border-[#e8e4dc] overflow-hidden shadow-[0_4px_24px_rgba(0,0,0,0.03)] hover:shadow-[0_12px_32px_rgba(31,30,29,0.06)] hover:border-[#8e763b]/50 transition-all duration-500 flex flex-col justify-between group ${className}`}
         >
             <div>
                 {/* Media Image with Badges, Feature Overlay & Embedded Price Tag */}

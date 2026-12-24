@@ -30,6 +30,7 @@ export interface ExperienceConfirmationHeroData {
 }
 
 export interface NauticalBoardingPassData {
+    lineItemId?: string;
     bookingType: ConfirmationBookingType;
     settlementMode: ConfirmationSettlementMode;
     formCode: string; // e.g. "FORM NAV-26B" or "FORM GAS-402"

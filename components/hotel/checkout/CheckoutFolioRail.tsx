@@ -104,18 +104,18 @@ export function CheckoutFolioRail({
 
     const effectiveNights = Math.max(1, nightsCount);
     const accommodationSubtotal = nightlyRate * effectiveNights;
-    const discountPercent = getSovereignDiscountPercent(sovereignTier, isAuthenticated);
-    const discountAmount = Math.round((accommodationSubtotal * discountPercent) / 100);
-    const netAccommodation = accommodationSubtotal - discountAmount;
 
     const addOnsSubtotal = selectedAddOns.reduce(function (sum, item) {
         return sum + item.pricePerPerson * guestsCount;
     }, 0);
 
+    const discountPercent = getSovereignDiscountPercent(sovereignTier, isAuthenticated);
+    const discountAmount = Math.round(((accommodationSubtotal + addOnsSubtotal) * discountPercent) / 100);    
+
     const cleaningFeeAmount = cleaningFee && cleaningFee > 0 ? Math.round(cleaningFee) : 0;
     const cityTaxTotal = Math.round(cityTaxPerGuest * guestsCount * effectiveNights);
 
-    const taxableBase = netAccommodation + addOnsSubtotal + cleaningFeeAmount;
+    const taxableBase = accommodationSubtotal + addOnsSubtotal + cleaningFeeAmount - discountAmount;
     const vatAmount = Math.round((taxableBase * taxRatePercent) / 100);
     const grandTotal = taxableBase + vatAmount + cityTaxTotal;
 
@@ -257,15 +257,6 @@ export function CheckoutFolioRail({
                             </span>
                         </div>
 
-                        {discountAmount > 0 && (
-                            <div className="flex items-center justify-between text-[#8e763b]">
-                                <span>Sovereign Courtesy ({discountPercent}%)</span>
-                                <span className="font-mono">
-                                    −{formatTariff(discountAmount, currency)}
-                                </span>
-                            </div>
-                        )}
-
                         {selectedAddOns.map(function (addon) {
                             const lineTotal = addon.pricePerPerson * guestsCount;
                             return (
@@ -280,6 +271,15 @@ export function CheckoutFolioRail({
                                 </div>
                             );
                         })}
+
+                        {discountAmount > 0 && (
+                            <div className="flex items-center justify-between text-[#8e763b]">
+                                <span>Sovereign Courtesy ({discountPercent}%)</span>
+                                <span className="font-mono">
+                                    −{formatTariff(discountAmount, currency)}
+                                </span>
+                            </div>
+                        )}
 
                         {cleaningFeeAmount > 0 && (
                             <div className="flex items-center justify-between text-[#636059]">

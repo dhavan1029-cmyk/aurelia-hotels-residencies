@@ -11,7 +11,6 @@ import {
 import { notFound, redirect } from 'next/navigation';
 import { getAuthenticatedUser } from '@/lib/hotel/actions/auth';
 
-
 // ============================================================================
 // PAGE PROPS CONTRACT
 // ============================================================================
@@ -29,9 +28,11 @@ export interface ConfirmationRouteProps {
 export default async function Page({ searchParams }: ConfirmationRouteProps) {
     await connection();
 
-    const user = await getAuthenticatedUser()
+    const user = await getAuthenticatedUser();
 
-    if(!user) redirect('/login')
+    if (!user) {
+        redirect('/login');
+    }
 
     const params = await searchParams;
     const bookingRef = params.bookingRef;
@@ -44,7 +45,7 @@ export default async function Page({ searchParams }: ConfirmationRouteProps) {
             const rawBooking = await prisma.booking.findFirst({
                 where: {
                     bookingReference: bookingRef,
-                    userId: user.id
+                    userId: user.id,
                 },
                 include: {
                     sanctuary: true,
@@ -61,7 +62,11 @@ export default async function Page({ searchParams }: ConfirmationRouteProps) {
                             primaryMajordomo: true,
                         },
                     },
-                    lineItems: true,
+                    lineItems: {
+                        include: {
+                            experience: true
+                        }
+                    },
                 },
             });
 
@@ -70,7 +75,7 @@ export default async function Page({ searchParams }: ConfirmationRouteProps) {
             }
         } catch (err) {
             console.error('[Aurelia] Failed to retrieve booking docket:', err);
-            redirect('/profile')
+            redirect('/profile');
         }
     }
 
@@ -79,7 +84,7 @@ export default async function Page({ searchParams }: ConfirmationRouteProps) {
         try {
             const latestBooking = await prisma.booking.findFirst({
                 where: {
-                    userId: user.id
+                    userId: user.id,
                 },
                 orderBy: {
                     createdAt: 'desc',
@@ -121,12 +126,18 @@ export default async function Page({ searchParams }: ConfirmationRouteProps) {
     const calibrationData = mapBookingToArrivalCalibration(dbBooking);
     const coordinatesData = mapBookingToArrivalCoordinates(dbBooking);
 
+    const canCancel = ['CONFIRMED', 'GUARANTEED', 'PENDING_PAYMENT'].includes(
+        dbBooking.status
+    );
+
     return (
         <ConfirmationPage
+            bookingReference={dbBooking.bookingReference}
             heroData={heroData}
             voucherData={voucherData}
             calibrationData={calibrationData}
             coordinatesData={coordinatesData}
+            canCancel={canCancel}
         />
     );
 }

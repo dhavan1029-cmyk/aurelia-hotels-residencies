@@ -9,6 +9,7 @@ import { VerificationPageData } from './VerificationHeader';
 import { verifyOtp } from '@/lib/hotel/actions/auth';
 import { verifyRegisterOtpAction } from '@/lib/hotel/actions/register';
 import { verifyCheckoutOtpAction } from '@/lib/hotel/actions/checkout';
+import { verifyExperienceCheckoutOtpAction } from '@/lib/hotel/actions/bookExperience';
 
 export interface VerificationFormProps {
     data: VerificationPageData['verificationForm'];
@@ -31,6 +32,7 @@ export function VerificationForm({
     const router = useRouter();
     const searchParams = useSearchParams();
     const isCheckoutMode = searchParams.get('mode') === 'checkout'
+    const isExperienceCheckoutMode = searchParams.get('mode') === 'experience_checkout'
     const isRegisterMode = searchParams.get('mode') === 'register';
     const rawRedirect = searchParams.get('redirect');
     const safeRedirectTarget =
@@ -53,7 +55,7 @@ export function VerificationForm({
         try {
             // Mode-sensitive dispatch: Registration vs. Login
             const res = 
-                isRegisterMode ? await verifyRegisterOtpAction(codeToVerify) : isCheckoutMode ? await verifyCheckoutOtpAction(codeToVerify) : await verifyOtp(codeToVerify);
+                isRegisterMode ? await verifyRegisterOtpAction(codeToVerify) : isCheckoutMode ? await verifyCheckoutOtpAction(codeToVerify) : isExperienceCheckoutMode ? await verifyExperienceCheckoutOtpAction(codeToVerify) : await verifyOtp(codeToVerify)
 
             if (res.success) {
 

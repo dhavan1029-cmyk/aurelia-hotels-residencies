@@ -67,24 +67,6 @@ export interface ProfileMappingContextOptions {
     heroBedroomImageAlt?: string;
 }
 
-export interface ActiveSanctuaryStayData {
-    bookingType?: UpcomingBookingType;
-    bookingReference: string;
-    sanctuaryName: string;
-    enclaveLocation?: string;
-    suiteTitle: string;
-    unitCode?: string;
-    dateRangeDisplay: string;
-    nightsCountDisplay: string;
-    numberOfNights?: number;
-    chauffeurProtocol: string;
-    sanctuaryAccessMethod: string;
-    attendingHostName: string;
-    attendingHostRole: string;
-    attendingHostPhone?: string;
-    itineraryHref?: string;
-}
-
 export type CellarAllocationStatus =
     | 'STAGED FOR ARRIVAL'
     | 'HELD IN BOND'
@@ -155,6 +137,36 @@ export interface ProfileTabsMapperOptions {
     customCellarAllocations?: CellarCruAllocation[];
     conciergeHotline?: string;
 }
+
+export interface InscribedLineItemSummary {
+    id: string;
+    title: string;
+    itemType: string;
+    scheduledDateDisplay?: string;
+    totalPrice: number;
+    currency: string;
+    canCancel: boolean;
+}
+
+export interface ActiveSanctuaryStayData {
+    bookingType?: UpcomingBookingType;
+    bookingReference: string;
+    sanctuaryName: string;
+    enclaveLocation?: string;
+    suiteTitle: string;
+    unitCode?: string;
+    dateRangeDisplay: string;
+    nightsCountDisplay: string;
+    numberOfNights?: number;
+    chauffeurProtocol: string;
+    sanctuaryAccessMethod: string;
+    attendingHostName: string;
+    attendingHostRole: string;
+    attendingHostPhone?: string;
+    itineraryHref?: string;
+    inscribedLineItems?: InscribedLineItemSummary[];
+}
+
 
 // ============================================================================
 // 3. HOST LIAISON RESOLVER
@@ -384,7 +396,42 @@ export function mapProfileExtendedTabsData(
                 itineraryHref = `/experiences/confirmation?bookingRef=${encodeURIComponent(b.bookingReference)}`;
             }
 
-            return {
+            const inscribedLineItems: InscribedLineItemSummary[] =
+                bookingType === 'ACCOMMODATION' && Array.isArray(b.lineItems)
+                    ? b.lineItems
+                          .filter(function (li) {
+                              return (
+                                  li.itemType === 'EXPERIENCE' ||
+                                  li.itemType === 'DINING_RESERVATION' ||
+                                  li.itemType === 'DINING' ||
+                                  Boolean(li.experience)
+                              );
+                          })
+                          .map(function (li) {
+                              const itemTotal =
+                                  typeof li.totalPrice === 'number'
+                                      ? li.totalPrice
+                                      : li.unitPrice * li.quantity;
+
+                              return {
+                                  id: li.id,
+                                  title: li.experience?.title || li.title,
+                                  itemType: li.itemType,
+                                  scheduledDateDisplay: li.scheduledDate
+                                      ? new Date(li.scheduledDate).toLocaleDateString('en-US', {
+                                            month: 'short',
+                                            day: '2-digit',
+                                            year: 'numeric',
+                                        })
+                                      : undefined,
+                                  totalPrice: itemTotal,
+                                  currency: li.currency || b.currency || 'EUR',
+                                  canCancel: itemTotal > 0,
+                              };
+                          })
+                    : [];
+
+           return {
                 bookingType,
                 bookingReference: b.bookingReference,
                 sanctuaryName: b.sanctuary?.name || 'Aurelia Sanctuary Positano',
@@ -400,6 +447,7 @@ export function mapProfileExtendedTabsData(
                 attendingHostRole: host.hostRole,
                 attendingHostPhone: host.phoneDisplay,
                 itineraryHref,
+                inscribedLineItems,
             };
         });
     }

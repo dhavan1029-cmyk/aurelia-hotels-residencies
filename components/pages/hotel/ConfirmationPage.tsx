@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Footer } from '@/components/layout/Footer';
+import { CancelBookingButton } from '@/components/hotel/CancelBookingButton';
 
 // Phase 1: Header, Sanctuary Panorama & Digital Wallet Actions
 import {
@@ -17,7 +18,7 @@ import {
 // Phase 3: Tailor Your Arrival Experience (Sensory & Transfer Calibration)
 import {
     ArrivalSensoryCalibrationSection,
-	DynamicArrivalCalibrationData
+    DynamicArrivalCalibrationData,
 } from '@/components/hotel/confirmation/ArrivalSensoryCalibrationSection';
 
 // Phase 4: Geographic Coordinates, Transit Guide & Dedicated Concierge Desk
@@ -27,22 +28,25 @@ import {
 } from '@/components/hotel/confirmation/ArrivalCoordinatesAndConciergeSection';
 
 export interface ConfirmationPageProps {
+    bookingReference?: string;
     heroData?: ConfirmationHeroData;
     voucherData: SovereignVoucherCardData;
     calibrationData?: DynamicArrivalCalibrationData;
     coordinatesData: ArrivalCoordinatesData;
+    canCancel?: boolean;
     className?: string;
 }
 
 export function ConfirmationPage({
+    bookingReference,
     heroData = confirmationHeroDefaultData,
     voucherData,
     calibrationData,
     coordinatesData,
+    canCancel = false,
     className = '',
 }: ConfirmationPageProps) {
-
-	// console.log(heroData);
+    const resolvedBookingRef = bookingReference || heroData.bookingReference || '';
 
     return (
         <div
@@ -71,12 +75,20 @@ export function ConfirmationPage({
                         </span>
                     </div>
 
-                    <div className="flex items-center gap-6">
+                    <div className="flex flex-wrap items-center gap-6">
+                        {canCancel && resolvedBookingRef && (
+                            <CancelBookingButton
+                                bookingReference={resolvedBookingRef}
+                                title={heroData.panorama.estateName}
+                                subtitle={`${voucherData.stay.suiteTitle} • ${voucherData.stay.checkInDate} – ${voucherData.stay.checkOutDate}`}
+                                bookingType="ACCOMMODATION"
+                            />
+                        )}
                         <Link
                             href="/profile"
                             className="text-[#1f1e1d] hover:text-[#8e763b] font-medium uppercase tracking-wider transition-colors"
                         >
-                            Guest Profile & Sensory Portal →
+                            Guest Profile &amp; Sensory Portal →
                         </Link>
                         <Link
                             href="/"

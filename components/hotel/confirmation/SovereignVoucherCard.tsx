@@ -1,6 +1,17 @@
 'use client';
 
 import Image from 'next/image';
+import { CancelBookingButton } from '@/components/hotel/CancelBookingButton';
+
+export interface InscribedVoucherActivity {
+    id: string;
+    title: string;
+    itemType: string;
+    scheduledDateDisplay?: string;
+    totalPrice: number;
+    currency: string;
+    canCancel: boolean;
+}
 
 export interface VoucherStayDates {
     suiteTitle: string;
@@ -56,12 +67,15 @@ export interface ResidenceHostLiaison {
 }
 
 export interface SovereignVoucherCardData {
+    bookingReference?: string;
     cardLastFour: string;
     cardIssuer: string;
     stay: VoucherStayDates;
     inclusions: VoucherInclusion[];
     assignedHost: ResidenceHostLiaison;
     accounting: VoucherFolioAccounting;
+    inscribedActivities?: InscribedVoucherActivity[];
+    canCancelActivities?: boolean;
 }
 
 export interface SovereignVoucherCardProps {
@@ -258,7 +272,7 @@ export function SovereignVoucherCard({
                                 <div className="w-full h-full flex items-center justify-center font-serif text-xs font-bold text-[#1f1e1d]">
                                     MD
                                 </div>
-                            )} 
+                            )}
                         </div>
                         <div className="min-w-0">
                             <span className="text-[9px] font-sans uppercase tracking-[0.18em] text-[#8e763b] block">
@@ -273,7 +287,7 @@ export function SovereignVoucherCard({
                         </div>
                     </div>
                 </div>
-
+               
                 {/* COLUMN 3: Complete Payment Folio & Ledger (4 Cols) */}
                 <div className="lg:col-span-4 flex flex-col justify-between space-y-6">
                     <div className="space-y-4">
@@ -334,6 +348,19 @@ export function SovereignVoucherCard({
                                 </span>
                             </div>
 
+                            {/* Cleaning Fee */}
+                            {accounting.cleaningFee && (
+                                <div className="flex items-center justify-between text-[#5f5c56]">
+                                    <span>Sanctuary Preparation Fee</span>
+                                    <span className="font-medium text-[#1f1e1d]">
+                                        {formatMoney(
+                                            accounting.currencySymbol,
+                                            accounting.cleaningFee
+                                        )}
+                                    </span>
+                                </div>
+                            )}
+
                             {/* City Tax & Dues */}
                             <div className="flex items-center justify-between text-[#5f5c56]">
                                 <span>City Tax &amp; Resort Dues</span>
@@ -357,19 +384,6 @@ export function SovereignVoucherCard({
                                     )}
                                 </span>
                             </div>
-
-                            {/* Cleaning Fee */}
-                            {accounting.cleaningFee && (<div className="flex items-center justify-between text-[#5f5c56]">
-                                <span>
-                                    Sanctaury Preparation Fee 
-                                </span>
-                                <span className="font-medium text-[#1f1e1d]">
-                                    {formatMoney(
-                                        accounting.currencySymbol,
-                                        accounting.cleaningFee
-                                    )}
-                                </span>
-                            </div>)}
 
                             {/* Grand Total */}
                             <div className="pt-3.5 border-t border-[#ded9ce] flex items-baseline justify-between">
@@ -498,6 +512,62 @@ export function SovereignVoucherCard({
                         </button>
                     </div>
                 </div>
+
+                {data.inscribedActivities && data.inscribedActivities.length > 0 && (
+                    <div className="lg:col-span-12 p-5 bg-[#fcf9f4] border border-[#ded9ce] space-y-3">
+                        <span className="text-[9px] font-mono uppercase tracking-[0.2em] text-[#8e763b] font-semibold block">
+                            INSCRIBED EXPERIENCES &amp; DINING
+                        </span>
+
+                        <div className="divide-y divide-[#eeeae2]">
+                            {data.inscribedActivities.map(function (item) {
+                                return (
+                                    <div
+                                        key={item.id}
+                                        className="py-2.5 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                                    >
+                                        <div>
+                                            <span className="font-serif font-medium text-[#1f1e1d] block">
+                                                {item.title}
+                                            </span>
+                                            <span className="text-[11px] text-[#78756d] font-sans font-light">
+                                                {item.scheduledDateDisplay
+                                                    ? `${item.scheduledDateDisplay} • `
+                                                    : ''}
+                                                {item.totalPrice > 0
+                                                    ? `${item.currency} ${item.totalPrice.toLocaleString()}`
+                                                    : 'Complimentary Privilege'}
+                                            </span>
+                                        </div>
+
+                                        {data.canCancelActivities &&
+                                            item.canCancel &&
+                                            data.bookingReference && (
+                                                <CancelBookingButton
+                                                    bookingReference={data.bookingReference}
+                                                    title={item.title}
+                                                    subtitle={
+                                                        item.scheduledDateDisplay
+                                                            ? `${stay.suiteTitle} • ${item.scheduledDateDisplay}`
+                                                            : stay.suiteTitle
+                                                    }
+                                                    bookingType={
+                                                        item.itemType === 'DINING_RESERVATION' ||
+                                                        item.itemType === 'DINING'
+                                                            ? 'DINING_RESERVATION'
+                                                            : 'EXPERIENCE'
+                                                    }
+                                                    lineItemId={item.id}
+                                                    label="Cancel Activity"
+                                                />
+                                            )}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </div>
+                )}
+                
             </div>
         </article>
     );

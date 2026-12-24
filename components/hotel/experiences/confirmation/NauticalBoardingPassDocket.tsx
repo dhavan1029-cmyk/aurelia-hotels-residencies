@@ -6,8 +6,21 @@ export interface NauticalBoardingPassDocketProps {
     actionSlot?: React.ReactNode;
 }
 
+function isMaritimeDocket(data: NauticalBoardingPassData): boolean {
+    const text = `${data.courseTitle} ${data.vesselManifest.title} ${data.qrProtocolPayload}`.toLowerCase();
+    return (
+        text.includes('riva') ||
+        text.includes('yacht') ||
+        text.includes('boat') ||
+        text.includes('maritime') ||
+        text.includes('sail') ||
+        text.includes('capri')
+    );
+}
+
 export function NauticalBoardingPassDocket({ data, actionSlot }: NauticalBoardingPassDocketProps) {
     const isDining = data.bookingType === 'DINING_RESERVATION';
+    const isMaritime = !isDining && isMaritimeDocket(data);
     const isLinkedFolio = data.settlementMode === 'LINKED_FOLIO';
 
     return (
@@ -15,7 +28,9 @@ export function NauticalBoardingPassDocket({ data, actionSlot }: NauticalBoardin
             aria-label={
                 isDining
                     ? 'Official Gastronomic Table Ratification Docket'
-                    : 'Official Maritime Ratification and Boarding Pass Docket'
+                    : isMaritime
+                    ? 'Official Maritime Ratification and Boarding Pass Docket'
+                    : 'Official Sanctuary Experience Ratification Docket'
             }
             className="w-full bg-[#fcf9f4] border border-[#ded9ce] shadow-[0_8px_32px_rgba(31,30,29,0.06)] text-[#1f1e1d]"
         >
@@ -26,7 +41,9 @@ export function NauticalBoardingPassDocket({ data, actionSlot }: NauticalBoardin
                     <span className="text-[10px] font-mono tracking-[0.2em] uppercase text-[#615e58] font-medium">
                         {isDining
                             ? 'AURELIA GASTRONOMIC SANCTUARY • PRIVATE TABLE DOCKET'
-                            : 'AURELIA MARITIME FLEET • PRIVATE EXPEDITION DOCKET'}
+                            : isMaritime
+                            ? 'AURELIA MARITIME FLEET • PRIVATE EXPEDITION DOCKET'
+                            : 'AURELIA SANCTUARY • PRIVATE EXPERIENCE DOCKET'}
                     </span>
                 </div>
                 <span className="px-2.5 py-0.5 border border-[#ded9ce] text-[9.5px] font-mono tracking-[0.16em] uppercase text-[#8e763b] bg-[#fcf9f4]">
@@ -35,7 +52,7 @@ export function NauticalBoardingPassDocket({ data, actionSlot }: NauticalBoardin
             </div>
 
             <div className="p-6 sm:p-8 space-y-7">
-                {/* Designated Patron & Charter/Dining Tier */}
+                {/* Designated Patron & Tier */}
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-6 border-b border-[#ece7de]">
                     <div className="space-y-1">
                         <span className="block text-[9px] font-mono uppercase tracking-[0.22em] text-[#78756e]">
@@ -51,7 +68,11 @@ export function NauticalBoardingPassDocket({ data, actionSlot }: NauticalBoardin
 
                     <div className="text-left sm:text-right space-y-1">
                         <span className="block text-[9px] font-mono uppercase tracking-[0.22em] text-[#78756e]">
-                            {isDining ? 'TABLE RESERVATION TIER' : 'CHARTER PASSAGE TIER'}
+                            {isDining
+                                ? 'TABLE RESERVATION TIER'
+                                : isMaritime
+                                ? 'CHARTER PASSAGE TIER'
+                                : 'EXPERIENCE PASS TIER'}
                         </span>
                         <span className="inline-block px-3 py-1 bg-[#1f1e1d] text-[#fcf9f4] text-[10px] font-mono tracking-[0.18em] uppercase font-medium">
                             {data.charterTierLabel}
@@ -62,7 +83,11 @@ export function NauticalBoardingPassDocket({ data, actionSlot }: NauticalBoardin
                 {/* Course / Menu & Objective Banner */}
                 <div className="p-5 bg-[#f6f2ea] border-l-2 border-[#8e763b] space-y-2">
                     <span className="block text-[9px] font-mono uppercase tracking-[0.22em] text-[#8e763b]">
-                        {isDining ? 'GASTRONOMIC PRESENTATION & SEATING' : 'NAUTICAL COURSE & OBJECTIVE'}
+                        {isDining
+                            ? 'GASTRONOMIC PRESENTATION & SEATING'
+                            : isMaritime
+                            ? 'NAUTICAL COURSE & OBJECTIVE'
+                            : 'EXPERIENCE BRIEF & STAGING'}
                     </span>
                     <h3 className="font-serif text-lg sm:text-xl text-[#1f1e1d] font-normal leading-snug">
                         {data.courseTitle}
@@ -74,13 +99,19 @@ export function NauticalBoardingPassDocket({ data, actionSlot }: NauticalBoardin
 
                 {/* 2x2 Manifest Specifications Grid */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {/* 1. Vessel / Table Staging */}
+                    {/* 1. Vessel / Table / Venue Staging */}
                     <div className="p-4 bg-white border border-[#ece7de] space-y-1">
                         <div className="flex items-center gap-1.5 text-[9px] font-mono tracking-[0.18em] uppercase text-[#78756e]">
                             <svg className="w-3.5 h-3.5 text-[#8e763b] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M13 10V3L4 14h7v7l9-11h-7z" />
                             </svg>
-                            <span>{isDining ? 'TABLE & SALON STAGING' : 'VESSEL MANIFEST'}</span>
+                            <span>
+                                {isDining
+                                    ? 'TABLE & SALON STAGING'
+                                    : isMaritime
+                                    ? 'VESSEL MANIFEST'
+                                    : 'SANCTUARY STAGING'}
+                            </span>
                         </div>
                         <p className="font-serif text-sm text-[#1f1e1d] font-medium pt-0.5">
                             {data.vesselManifest.title}
@@ -106,13 +137,19 @@ export function NauticalBoardingPassDocket({ data, actionSlot }: NauticalBoardin
                         </p>
                     </div>
 
-                    {/* 3. Cellar & Galley / Sommelier Pairings */}
+                    {/* 3. Cellar & Galley / Sommelier Pairings / Bespoke Provisions */}
                     <div className="p-4 bg-white border border-[#ece7de] space-y-1">
                         <div className="flex items-center gap-1.5 text-[9px] font-mono tracking-[0.18em] uppercase text-[#78756e]">
                             <svg className="w-3.5 h-3.5 text-[#8e763b] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M21 15.546c-.523 0-1.046.151-1.5.454a2.704 2.704 0 01-3 0 2.704 2.704 0 00-3 0 2.704 2.704 0 01-3 0 2.704 2.704 0 00-3 0 2.704 2.704 0 01-3 0 2.701 2.701 0 00-1.5-.454M9 6v2m3-2v2m3-2v2M9 3h.01M12 3h.01M15 3h.01M21 21v-7a2 2 0 00-2-2H5a2 2 0 00-2 2v7h18zm-3-9V9a2 2 0 00-2-2H8a2 2 0 00-2 2v3h12z" />
                             </svg>
-                            <span>{isDining ? 'SOMMELIER & CELLAR PAIRINGS' : 'CELLAR & GALLEY PROVISIONS'}</span>
+                            <span>
+                                {isDining
+                                    ? 'SOMMELIER & CELLAR PAIRINGS'
+                                    : isMaritime
+                                    ? 'CELLAR & GALLEY PROVISIONS'
+                                    : 'BESPOKE PROVISIONS'}
+                            </span>
                         </div>
                         <p className="font-serif text-sm text-[#1f1e1d] font-medium pt-0.5">
                             {data.cellarProvisions.title}
@@ -122,13 +159,19 @@ export function NauticalBoardingPassDocket({ data, actionSlot }: NauticalBoardin
                         </p>
                     </div>
 
-                    {/* 4. Subsea Equipment / Dietary & Attire */}
+                    {/* 4. Subsea Equipment / Dietary & Attire / Specialist Preparation */}
                     <div className="p-4 bg-white border border-[#ece7de] space-y-1">
                         <div className="flex items-center gap-1.5 text-[9px] font-mono tracking-[0.18em] uppercase text-[#78756e]">
                             <svg className="w-3.5 h-3.5 text-[#8e763b] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
                             </svg>
-                            <span>{isDining ? 'DIETARY & ATTIRE DIRECTIVES' : 'SUBSEA EQUIPMENT'}</span>
+                            <span>
+                                {isDining
+                                    ? 'DIETARY & ATTIRE DIRECTIVES'
+                                    : isMaritime
+                                    ? 'SUBSEA EQUIPMENT'
+                                    : 'SPECIALIST PREPARATION'}
+                            </span>
                         </div>
                         <p className="font-serif text-sm text-[#1f1e1d] font-medium pt-0.5">
                             {data.subseaEquipment.title}
@@ -159,7 +202,9 @@ export function NauticalBoardingPassDocket({ data, actionSlot }: NauticalBoardin
                                 ? 'FOLIO LEDGER INSCRIPTION'
                                 : isDining
                                 ? 'ESTIMATED TABLE SETTLEMENT'
-                                : 'BALANCE DUE AT HARBOR'}
+                                : isMaritime
+                                ? 'BALANCE DUE AT HARBOR'
+                                : 'ESTIMATED SETTLEMENT'}
                         </span>
                         <p className="font-serif text-base text-[#1f1e1d] font-medium">
                             {data.balanceDueDisplay}
@@ -174,7 +219,11 @@ export function NauticalBoardingPassDocket({ data, actionSlot }: NauticalBoardin
                 <div className="relative py-2">
                     <div className="border-t border-dashed border-[#ded9ce]" />
                     <span className="absolute left-1/2 -translate-x-1/2 -translate-y-1/2 bg-[#fcf9f4] px-4 text-[8.5px] font-mono uppercase tracking-[0.24em] text-[#9e998e]">
-                        {isDining ? 'PRESENT UPON SALON ARRIVAL' : 'CUT OR SCAN UPON EMBARKATION'}
+                        {isDining
+                            ? 'PRESENT UPON SALON ARRIVAL'
+                            : isMaritime
+                            ? 'CUT OR SCAN UPON EMBARKATION'
+                            : 'PRESENT AT SANCTUARY CONCIERGE DESK'}
                     </span>
                 </div>
 
@@ -223,7 +272,9 @@ export function NauticalBoardingPassDocket({ data, actionSlot }: NauticalBoardin
                                 <span className="w-1.5 h-1.5 rounded-full bg-[#8e763b]" />
                                 {isDining
                                     ? 'Validated against Sanctuary Maître D’ Registry'
-                                    : 'Validated against Harbourmaster Registry'}
+                                    : isMaritime
+                                    ? 'Validated against Harbourmaster Registry'
+                                    : 'Validated against Sanctuary Concierge Registry'}
                             </span>
                         </div>
                     </div>
@@ -240,15 +291,25 @@ export function NauticalBoardingPassDocket({ data, actionSlot }: NauticalBoardin
                     <div className="relative pt-2">
                         <div className="relative w-full h-44 sm:h-56 overflow-hidden border border-[#ded9ce]">
                             <Image
-                                src={data.charterImageUrl}
-                                alt={isDining ? 'Sanctuary Dining Terrace' : 'Aboard the Private Charter'}
+                                src={`/experiencesAndDiningVenues${data.charterImageUrl}`}
+                                alt={
+                                    isDining
+                                        ? 'Sanctuary Dining Terrace'
+                                        : isMaritime
+                                        ? 'Aboard the Private Charter'
+                                        : 'Sanctuary Experience Enclave'
+                                }
                                 fill
                                 className="object-cover object-center"
                             />
                             <div className="absolute inset-0 bg-linear-to-t from-[#191817]/70 via-transparent to-transparent" />
                             <div className="absolute bottom-3 left-4 right-4 text-white">
                                 <span className="text-[9px] font-mono uppercase tracking-[0.22em] text-[#e0cfab] block">
-                                    {isDining ? 'GASTRONOMIC SALON' : 'CAPRI MARITIME CORRIDOR'}
+                                    {isDining
+                                        ? 'GASTRONOMIC SALON'
+                                        : isMaritime
+                                        ? 'MARITIME CORRIDOR'
+                                        : 'SANCTUARY ENCLAVE'}
                                 </span>
                                 <p className="font-serif text-sm font-normal text-white">
                                     {data.charterImageCaption}
@@ -256,7 +317,13 @@ export function NauticalBoardingPassDocket({ data, actionSlot }: NauticalBoardin
                             </div>
                         </div>
                         <div className="flex justify-between items-center text-[9px] font-mono text-[#8e8a82] pt-1.5 px-0.5">
-                            <span>{isDining ? 'AT THE SANCTUARY' : 'ABOARD THE CHARTER'}</span>
+                            <span>
+                                {isDining
+                                    ? 'AT THE SANCTUARY'
+                                    : isMaritime
+                                    ? 'ABOARD THE CHARTER'
+                                    : 'AT THE SANCTUARY'}
+                            </span>
                             <span>{data.fleetUnitLabel}</span>
                         </div>
                     </div>

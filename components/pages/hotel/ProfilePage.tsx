@@ -27,6 +27,7 @@ import {
     ProfileExtendedTabsViewModel,
     UpcomingBookingType,
 } from '@/lib/hotel/mappers/profileDossierMapper';
+import { CancelReservationModal } from '@/components/hotel/CancelReservationModal';
 
 export interface ProfilePageProps {
     dossierData: PatronDossierInfo;
@@ -148,6 +149,14 @@ export function ProfilePage({
     const [newCompanionName, setNewCompanionName] = useState('');
     const [newCompanionRelationship, setNewCompanionRelationship] =
         useState('GUEST');
+
+    const [cancelTarget, setCancelTarget] = useState<{
+        bookingReference: string;
+        title: string;
+        subtitle: string;
+        bookingType: 'ACCOMMODATION' | 'EXPERIENCE' | 'DINING_RESERVATION';
+        lineItemId?: string;
+    } | null>(null);
 
     // Tab Transition Router
     function handleTabChange(tabId: ProfileNavTabId) {
@@ -416,15 +425,88 @@ export function ProfilePage({
                                                     </div>
                                                 </div>
 
-                                                <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                                                    <Link
-                                                        href={itineraryHref}
-                                                        className="inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-[#1f1e1d] hover:bg-[#343230] text-white font-sans text-xs font-semibold uppercase tracking-[0.2em] transition-all shadow-md active:translate-y-0.5"
-                                                    >
-                                                        <span>{typeMeta.ctaLabel}</span>
-                                                        <span>→</span>
-                                                    </Link>
+                                                {stay.inscribedLineItems && stay.inscribedLineItems.length > 0 && (
+                                                    <div className="p-4 bg-[#fcf9f4] border border-[#ded9ce] space-y-2.5">
+                                                        <span className="text-[9px] font-mono uppercase tracking-[0.2em] text-[#8e763b] font-semibold block">
+                                                            INSCRIBED EXPERIENCES &amp; DINING
+                                                        </span>
+                                                        <div className="divide-y divide-[#eeeae2]">
+                                                            {stay.inscribedLineItems.map(function (item) {
+                                                                return (
+                                                                    <div
+                                                                        key={item.id}
+                                                                        className="py-2 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                                                                    >
+                                                                        <div>
+                                                                            <span className="font-serif font-medium text-[#1f1e1d] block">
+                                                                                {item.title}
+                                                                            </span>
+                                                                            <span className="text-[11px] text-[#78756d] font-sans font-light">
+                                                                                {item.scheduledDateDisplay
+                                                                                    ? `${item.scheduledDateDisplay} • `
+                                                                                    : ''}
+                                                                                {item.totalPrice > 0
+                                                                                    ? `${item.currency} ${item.totalPrice.toLocaleString()}`
+                                                                                    : 'Complimentary Privilege'}
+                                                                            </span>
+                                                                        </div>
 
+                                                                        {item.canCancel && (
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={function () {
+                                                                                    setCancelTarget({
+                                                                                        bookingReference: stay.bookingReference,
+                                                                                        title: item.title,
+                                                                                        subtitle: item.scheduledDateDisplay
+                                                                                            ? `${stay.sanctuaryName} • ${item.scheduledDateDisplay}`
+                                                                                            : stay.sanctuaryName,
+                                                                                        bookingType:
+                                                                                            item.itemType === 'DINING_RESERVATION' ||
+                                                                                            item.itemType === 'DINING'
+                                                                                                ? 'DINING_RESERVATION'
+                                                                                                : 'EXPERIENCE',
+                                                                                        lineItemId: item.id,
+                                                                                    });
+                                                                                }}
+                                                                                className="px-3 py-1.5 bg-white border border-[#ded9ce] hover:border-[#9e3f3f] text-[9px] font-mono uppercase tracking-[0.18em] text-[#9e3f3f] transition-colors self-start sm:self-auto shrink-0"
+                                                                            >
+                                                                                Cancel Activity
+                                                                            </button>
+                                                                        )}
+                                                                    </div>
+                                                                );
+                                                            })}
+                                                        </div>
+                                                    </div>
+                                                )}
+
+                                                <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                                    <div className="flex flex-wrap items-center gap-3">
+                                                        <Link
+                                                            href={itineraryHref}
+                                                            className="inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-[#1f1e1d] hover:bg-[#343230] text-white font-sans text-xs font-semibold uppercase tracking-[0.2em] transition-all shadow-md active:translate-y-0.5"
+                                                        >
+                                                            <span>{typeMeta.ctaLabel}</span>
+                                                            <span>→</span>
+                                                        </Link>
+
+                                                        <button
+                                                            type="button"
+                                                            onClick={function () {
+                                                                setCancelTarget({
+                                                                    bookingReference: stay.bookingReference,
+                                                                    title: stay.sanctuaryName,
+                                                                    subtitle: `${stay.suiteTitle} • ${stay.dateRangeDisplay}`,
+                                                                    bookingType: stay.bookingType || 'ACCOMMODATION',
+                                                                });
+                                                            }}
+                                                            className="px-4 py-3.5 bg-white border border-[#ded9ce] hover:border-[#9e3f3f] text-[10px] font-mono uppercase tracking-[0.18em] text-[#9e3f3f] transition-colors"
+                                                        >
+                                                            Cancel Reservation
+                                                        </button>
+                                                    </div>
+                                                        
                                                     <button
                                                         type="button"
                                                         onClick={function () {
@@ -664,6 +746,18 @@ export function ProfilePage({
                     </div>
                 </div>
             )}
+
+            <CancelReservationModal
+                isOpen={cancelTarget !== null}
+                onClose={function () {
+                    setCancelTarget(null);
+                }}
+                bookingReference={cancelTarget?.bookingReference || ''}
+                title={cancelTarget?.title || ''}
+                subtitle={cancelTarget?.subtitle}
+                bookingType={cancelTarget?.bookingType || 'ACCOMMODATION'}
+                lineItemId={cancelTarget?.lineItemId}
+            />
 
             {/* ============================================================= */}
             {/* BOTTOM SOVEREIGN FOOTER PROTOCOL STRIP */}

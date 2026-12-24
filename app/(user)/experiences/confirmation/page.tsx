@@ -1,10 +1,10 @@
-
 import React from 'react';
 import { notFound } from 'next/navigation';
+import { connection } from 'next/server';
 import { prisma } from '@/lib/config/prisma';
+import { getAuthenticatedUser } from '@/lib/hotel/actions/auth';
 import { ExperienceConfirmationPage } from '@/components/pages/hotel/ExperienceConfirmationPage';
 import { mapBookingToExperienceConfirmation } from '@/lib/hotel/mappers/experienceConfirmationMapper';
-import { connection } from 'next/server';
 
 interface ExperienceConfirmationRouteProps {
     searchParams: Promise<{
@@ -16,7 +16,6 @@ interface ExperienceConfirmationRouteProps {
 export default async function ExperienceConfirmationRoute({
     searchParams,
 }: ExperienceConfirmationRouteProps) {
-
     await connection();
 
     const resolvedParams = await searchParams;
@@ -26,29 +25,35 @@ export default async function ExperienceConfirmationRoute({
         notFound();
     }
 
-    const booking = await prisma.booking.findUnique({
-        where: {
-            bookingReference: reference,
-        },
-        include: {
-            sanctuary: {
-                include: {
-                    diningVenues: {
-                        take: 1,
+    const [booking, user] = await Promise.all([
+        prisma.booking.findUnique({
+            where: {
+                bookingReference: reference,
+            },
+            include: {
+                user: {
+                    select: {
+                        sovereignTier: true,
+                    },
+                },
+                sanctuary: {
+                    include: {
+                        diningVenues: true,
+                    },
+                },
+                accommodationCategory: true,
+                roomUnit: true,
+                assignedMajordomo: true,
+                folio: true,
+                lineItems: {
+                    include: {
+                        experience: true,
                     },
                 },
             },
-            accommodationCategory: true,
-            roomUnit: true,
-            assignedMajordomo: true,
-            folio: true,
-            lineItems: {
-                include: {
-                    experience: true,
-                },
-            },
-        },
-    });
+        }),
+        getAuthenticatedUser(),
+    ]);
 
     if (!booking) {
         notFound();
@@ -58,7 +63,11 @@ export default async function ExperienceConfirmationRoute({
 
     const primaryLineItem =
         booking.lineItems?.find(function (item) {
-            return item.itemType === 'EXPERIENCE' || Boolean(item.experience);
+            return (
+                item.itemType === 'DINING_RESERVATION' ||
+                item.itemType === 'EXPERIENCE' ||
+                Boolean(item.experience)
+            );
         }) || booking.lineItems?.[0];
 
     const departureDateObj =
@@ -67,12 +76,19 @@ export default async function ExperienceConfirmationRoute({
         booking.checkInDate;
     const departureIso = new Date(departureDateObj).toISOString();
 
+    const isOwner = Boolean(user && booking.userId && user.id === booking.userId);
+    const canCancel =
+        isOwner &&
+        ['CONFIRMED', 'GUARANTEED', 'PENDING_PAYMENT'].includes(booking.status);
+
     return (
         <ExperienceConfirmationPage
             hero={pageData.hero}
             boardingPass={pageData.boardingPass}
+            boardingPasses={pageData.boardingPasses}
             logistics={pageData.logistics}
             departureIso={departureIso}
+            canCancel={canCancel}
         />
     );
 }

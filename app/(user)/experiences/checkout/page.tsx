@@ -4,6 +4,7 @@ import { prisma } from '@/lib/config/prisma';
 import { getAuthenticatedUser } from '@/lib/hotel/actions/auth';
 import { ExperienceCheckoutPage } from '@/components/pages/hotel/ExperienceCheckoutPage';
 import type { ActiveStayFolioInfo } from '@/components/hotel/experiences/checkout/ExperienceCheckoutHeader';
+import type { TableSeatingOption } from '@/components/hotel/experiences/checkout/ExperienceSchedulingForm';
 import { getCurrencySymbol } from '@/lib/data/currencyCatalog';
 
 interface ExperienceCheckoutRouteProps {
@@ -66,6 +67,7 @@ export default async function ExperienceCheckoutRoute({
     const isDining = Boolean(diningRecord);
     const activeItem = isDining ? diningRecord : experienceRecord!;
     const sanctuaryName = activeItem.sanctuary?.name || 'Positano';
+    const resolvedSanctuarySlug = activeItem.sanctuary?.slug || sanctuarySlug;
 
     // 3. Resolve Patron Display Name Safely
     let patronDisplayName = 'Julian Vane';
@@ -85,44 +87,59 @@ export default async function ExperienceCheckoutRoute({
             : `${firstName} ${lastName}`.trim();
     }
 
-    // 4. Detect Active Stay Folio for Authenticated Patron
-    let activeStay: ActiveStayFolioInfo | null = null;
+    // 4. Detect All Eligible Stay Folios at This Sanctuary for Authenticated Patron
+    let eligibleStays: ActiveStayFolioInfo[] = [];
 
     if (user) {
-        const stayBooking = await prisma.booking.findFirst({
+        const stayBookings = await prisma.booking.findMany({
             where: {
                 userId: user.id,
-                status: { in: ['CONFIRMED', 'CHECKED_IN'] },
+                sanctuaryId: activeItem.sanctuaryId,
+                bookingType: 'ACCOMMODATION',
+                status: { in: ['CONFIRMED', 'CHECKED_IN', 'GUARANTEED'] },
             },
-            orderBy: { checkInDate: 'desc' },
+            orderBy: { checkInDate: 'asc' },
             include: {
                 roomUnit: true,
                 accommodationCategory: true,
             },
         });
 
-        if (stayBooking) {
-            const suiteName = stayBooking.accommodationCategory?.name || 'Azure Master Ocean Suite';
+        let discountPercent = 10;
+        let tierLabel = 'SOVEREIGN EXPLORER';
+
+        if (user.sovereignTier === 'IMPERIAL_HONORARY') {
+            discountPercent = 20;
+            tierLabel = 'PATRON IMPERIAL FELLOW';
+        } else if (
+            user.sovereignKeyNumber === 'SOVEREIGN_KEY' ||
+            user.sovereignTier === 'SOVEREIGN_KEY'
+        ) {
+            discountPercent = 15;
+            tierLabel = 'PATRON SOVEREIGN KEY';
+        }
+
+        eligibleStays = stayBookings.map(function (stayBooking) {
+            const suiteName =
+                stayBooking.accommodationCategory?.name || 'Azure Master Ocean Suite';
             const roomNum = stayBooking.roomUnit?.unitCode || '402';
+            const checkInIso = stayBooking.checkInDate.toISOString().slice(0, 10);
+            const checkOutIso = stayBooking.checkOutDate.toISOString().slice(0, 10);
 
-            let discountPercent = 10;
-            let tierLabel = 'SOVEREIGN EXPLORER';
-
-            if (user.sovereignTier === 'IMPERIAL_HONORARY') {
-                discountPercent = 20;
-                tierLabel = 'PATRON IMPERIAL FELLOW';
-            } else if (user.sovereignKeyNumber === 'SOVEREIGN_KEY' || user.sovereignTier === 'SOVEREIGN_KEY') {
-                discountPercent = 15;
-                tierLabel = 'PATRON SOVEREIGN KEY';
-            }
-
-            activeStay = {
+            return {
                 folioNumber: stayBooking.bookingReference,
                 patronName: patronDisplayName,
                 suiteTitle: `${suiteName} ${roomNum}`,
                 roomUnitNumber: roomNum,
                 membershipTierLabel: tierLabel,
                 courtesyDiscountPercent: discountPercent,
+                checkInDateDisplay: stayBooking.checkInDate
+                    ? new Date(stayBooking.checkInDate).toLocaleDateString('en-GB', {
+                          day: 'numeric',
+                          month: 'short',
+                          year: 'numeric',
+                      })
+                    : undefined,
                 checkOutDateDisplay: stayBooking.checkOutDate
                     ? new Date(stayBooking.checkOutDate).toLocaleDateString('en-GB', {
                           day: 'numeric',
@@ -130,9 +147,13 @@ export default async function ExperienceCheckoutRoute({
                           year: 'numeric',
                       })
                     : '31 Oct 2026',
+                checkInIso,
+                checkOutIso,
             };
-        }
+        });
     }
+
+    const activeStay = eligibleStays[0] || null;
 
     // 5. Default Departure / Table Seating Slots
     const departureSlots = isDining
@@ -140,18 +161,21 @@ export default async function ExperienceCheckoutRoute({
               {
                   id: 'slot-lunch',
                   label: 'LUNCHEON SERVICE',
+                  time: '12:30',
                   timeDisplay: '12:30 PM',
-                  description: `Midday Mediterranean tasting overlooking sheer cliffs at ${diningRecord.name}. Sommelier reserve wines.`,
+                  description: `Midday tasting service at ${diningRecord.name} (${sanctuaryName}). Sommelier reserve wines.`,
               },
               {
                   id: 'slot-twilight',
                   label: 'TWILIGHT HORIZON SEATING',
+                  time: '19:30',
                   timeDisplay: '19:30 PM',
-                  description: `Amalfi sunset dining service. Candlelit tables overlooking the Faraglioni horizon with sommelier pairings.`,
+                  description: `Candlelit evening dining service at ${diningRecord.name} with curated sommelier pairings.`,
               },
               {
                   id: 'slot-degustation',
                   label: "CHEF'S DEGUSTATION SEATING",
+                  time: '21:00',
                   timeDisplay: '21:00 PM',
                   description: `Full sensory gastronomic immersion. 8-course presentation orchestrated by Executive Chef.`,
               },
@@ -159,15 +183,17 @@ export default async function ExperienceCheckoutRoute({
         : [
               {
                   id: 'sunrise-calm',
-                  label: 'MORNING SUNRISE CRUISE',
+                  label: 'MORNING SESSION',
+                  time: '08:30',
                   timeDisplay: '08:30 AM',
-                  description: 'Amalfi dawn light over Li Galli archipelago. Artisanal espresso, brioche, and fresh figs served on teak foredeck.',
+                  description: `Early morning private session at ${sanctuaryName}. Artisanal espresso and seasonal refreshments included.`,
               },
               {
                   id: 'golden-hour',
                   label: 'GOLDEN HOUR TWILIGHT',
+                  time: '17:00',
                   timeDisplay: '17:00 PM',
-                  description: 'Faraglioni sunset circuit into Capri sound. Vintage chilled aperitivo & chef-crafted savory bites while cliffs turn amber.',
+                  description: `Late afternoon twilight session at ${sanctuaryName} with vintage aperitivo and chef-crafted bites.`,
               },
           ];
 
@@ -177,13 +203,13 @@ export default async function ExperienceCheckoutRoute({
               {
                   id: 'rare-vintage-pairing',
                   title: 'Gran Cru Reserve Wine Pairing Flight',
-                  description: '5 rare allocations selected by Head Sommelier Roberto Donati from subterranean limestone vault.',
+                  description: '5 rare allocations selected by Head Sommelier from the subterranean cellar vault.',
                   price: 185,
               },
               {
                   id: 'royal-caviar-presentation',
                   title: 'Oscietra Royal Caviar Table Service',
-                  description: '50g Oscietra caviar, chilled Amalfi lemons, blinis, and handmade mother-of-pearl spoons.',
+                  description: '50g Oscietra caviar, chilled lemons, blinis, and handmade mother-of-pearl spoons.',
                   price: 160,
               },
               {
@@ -196,8 +222,8 @@ export default async function ExperienceCheckoutRoute({
         : [
               {
                   id: 'dom-perignon-2013',
-                  title: 'Dom Pérignon Vintage 2013 on Boarding',
-                  description: 'Chilled in maritime silver ice bucket with crystal flutes upon pontoon embarkation.',
+                  title: 'Dom Pérignon Vintage 2013 on Arrival',
+                  description: 'Chilled in silver ice bucket with crystal flutes upon arrival.',
                   price: 420,
               },
               {
@@ -207,14 +233,14 @@ export default async function ExperienceCheckoutRoute({
                   price: 280,
               },
               {
-                  id: 'marine-biologist-guide',
-                  title: 'Private Marine Biologist & Faraglioni Snorkeling Guide',
-                  description: 'Guided private sea-cave diving with titanium seabob & bespoke underwater footage.',
+                  id: 'private-specialist-guide',
+                  title: 'Private Specialist & Bespoke Documentation',
+                  description: 'Dedicated private specialist accompaniment with curated editorial photography.',
                   price: 180,
               },
           ];
 
-    // 7. Extract Media Asset Safely
+    // 7. Extract Media Asset & Seating Options Safely
     const mediaObj = (activeItem.mediaData as Record<string, string> | null) || {};
     const heroImage =
         mediaObj.heroImage ||
@@ -223,6 +249,11 @@ export default async function ExperienceCheckoutRoute({
         (isDining
             ? '/images/positano-cliffside.jpg'
             : 'https://images.unsplash.com/photo-1544551763-46a013bb70d5?auto=format&fit=crop&w=1200&q=80');
+
+    const parsedSeatingOptions: TableSeatingOption[] | undefined =
+        isDining && Array.isArray(diningRecord?.seatingOptions)
+            ? (diningRecord.seatingOptions as TableSeatingOption[])
+            : undefined;
 
     const durationHours = isDining
         ? 2
@@ -235,7 +266,7 @@ export default async function ExperienceCheckoutRoute({
     return (
         <ExperienceCheckoutPage
             bookingType={isDining ? 'DINING_RESERVATION' : 'EXPERIENCE'}
-            sanctuarySlug={sanctuarySlug}
+            sanctuarySlug={resolvedSanctuarySlug}
             sanctuaryName={sanctuaryName}
             patronDisplayName={patronDisplayName}
             michelinStars={isDining ? diningRecord.michelinStars : null}
@@ -256,22 +287,25 @@ export default async function ExperienceCheckoutRoute({
                 title: isDining ? activeItem.name : activeItem.title,
                 category: isDining
                     ? `${activeItem.cuisineType.toUpperCase()} • MICHELIN DINING`
-                    : activeItem.category || 'FLAGSHIP MARITIME CHARTER',
+                    : activeItem.category || 'CURATED SANCTUARY EXPERIENCE',
+                sanctuarySlug: resolvedSanctuarySlug,
+                seatingOptions: parsedSeatingOptions,
                 priceFrom: isDining
                     ? diningRecord.tastingMenuPrice || 0
                     : experienceRecord?.pricePerPerson || 0,
                 imageUrl: heroImage,
                 durationLabel: `${durationHours} HOURS`,
                 vesselBerth: isDining
-                    ? `${activeItem.name} • Cliffside Terrace`
-                    : 'Sanctuary Positano • Pontoon Dock 01',
+                    ? `${activeItem.name} • ${sanctuaryName}`
+                    : `${sanctuaryName} • Private Concierge`,
                 commanderName: isDining
                     ? 'Head Sommelier Roberto Donati'
-                    : 'Capitano Lorenzo Esposito',
+                    : 'Sanctuary Liaison',
                 currency: getCurrencySymbol(activeItem.currency || 'EUR'),
                 maxPartySize,
             }}
             activeStay={activeStay}
+            eligibleStays={eligibleStays}
             departureSlots={departureSlots}
             provisions={provisions}
             initialUser={
@@ -280,6 +314,7 @@ export default async function ExperienceCheckoutRoute({
                           name: patronDisplayName,
                           email: patronEmail,
                           phone: patronPhone,
+                          countryIso: user.phoneCountryIso
                       }
                     : null
             }

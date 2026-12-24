@@ -1,11 +1,25 @@
-import { prisma } from '@/lib/config/prisma';
+import type { Prisma } from '@/app/generated/prisma/client';
 import { SuiteCard } from '@/components/hotel/SuiteCard';
 import { mapAccommodationCategoriesToSuiteCards } from '@/lib/hotel/mappers/accommodationsMapper';
-import type { AccommodationBookingContext } from '@/lib/hotel/mappers/AccommodationDetailsMapper';
-import { SearchParamsValues } from '@/components/pages/hotel/Accommdations';
+import type { SearchParamsValues } from '@/components/pages/hotel/Accommdations';
 
-interface PageProps {
-    searchParams: SearchParamsValues | Promise<SearchParamsValues>;
+export type AccommodationCategoryWithSanctuary = Prisma.AccommodationCategoryGetPayload<{
+    include: {
+        sanctuary: {
+            select: {
+                id: true;
+                name: true;
+                slug: true;
+                currency: true;
+                code: true;
+            };
+        };
+    };
+}>;
+
+interface AccommodationListingsProps {
+    accommodations: AccommodationCategoryWithSanctuary[];
+    searchParams: SearchParamsValues;
 }
 
 function parseISODate(iso: string): Date {
@@ -29,58 +43,22 @@ function calculateNights(startIso: string, endIso: string): number {
     }
 }
 
-export default async function AccommodationListings({ searchParams }: PageProps) {
-    // 1. Resolve searchParams (supports both Promise & object inputs across Next.js 15/16)
-    const resolvedParams =
-        searchParams instanceof Promise ? await searchParams : searchParams || {};
-
+export default function AccommodationListings({
+    accommodations,
+    searchParams,
+}: AccommodationListingsProps) {
     const {
         checkIn = '',
         checkOut = '',
         guests = '2',
-        sanctuary: sanctuarySlug,
-        sortBy = 'curated',
-    } = resolvedParams;
+    } = searchParams || {};
 
     const guestsCount = Number(guests || 2);
     const nightsCount = checkIn && checkOut ? calculateNights(checkIn, checkOut) : 5;
 
-    // 2. Query Active Accommodation Categories from Prisma with optional category & destination filtering
-    const accommodations = await prisma.accommodationCategory.findMany({
-        where: {
-            ...(sanctuarySlug
-                ? {
-                      sanctuary: {
-                          slug: sanctuarySlug,
-                      },
-                  }
-                : {}),
-        },
-        include: {
-            sanctuary: {
-                select: {
-                    id: true,
-                    name: true,
-                    slug: true,
-                    currency: true,
-                    code: true,
-                },
-            },
-        },
-        orderBy:
-            sortBy === 'price-asc'
-                ? { basePriceNightly: 'asc' }
-                : sortBy === 'price-desc'
-                ? { basePriceNightly: 'desc' }
-                : sortBy === 'area-desc'
-                ? { squareMeters: 'desc' }
-                : { basePriceNightly: 'desc' },
-    });
+    const { masterSuite, coastalSuites } =
+        mapAccommodationCategoriesToSuiteCards(accommodations);
 
-    // 3. Map Database Entities to UI ViewModels
-    const { masterSuite, coastalSuites } = mapAccommodationCategoriesToSuiteCards(accommodations);
-
-    // 4. Shared Booking Context Payload
     const commonBookingParams = {
         checkInDate: checkIn,
         checkOutDate: checkOut,
@@ -88,11 +66,10 @@ export default async function AccommodationListings({ searchParams }: PageProps)
         guestsCount,
     };
 
-    // 5. Empty State Fallback
     if (!masterSuite && (!coastalSuites || coastalSuites.length === 0)) {
         return (
-            <div className="max-w-7xl mx-auto py-16 px-4 text-center">
-                <div className="p-12 border border-[#e8e4dc] bg-[#fbf9f4] rounded-2xl shadow-xs">
+            <div className="py-16 text-center">
+                <div className="p-12 border border-[#e8e4dc] bg-[#fbf9f4] rounded-sm">
                     <span className="text-[10px] font-mono tracking-widest text-[#8e763b] uppercase block mb-3">
                         ✦ SANCTUARY CATALOG CALIBRATION
                     </span>
@@ -108,7 +85,7 @@ export default async function AccommodationListings({ searchParams }: PageProps)
     }
 
     return (
-        <div className="max-w-7xl mx-auto space-y-12 sm:space-y-16 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-7xl mx-auto space-y-12 sm:space-y-16">
             {/* Master Featured Suite Card */}
             {masterSuite && (
                 <SuiteCard
@@ -128,16 +105,21 @@ export default async function AccommodationListings({ searchParams }: PageProps)
                 />
             )}
 
-            {/* Coastal & Garden Enclave Grid */}
+            {/* Additional Resonances: Cliffside Villas & Coastal Sanctuaries */}
             {coastalSuites && coastalSuites.length > 0 && (
                 <div className="space-y-6">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#eeeae2] pb-4">
-                        <span className="text-[10px] sm:text-[11px] font-sans font-semibold uppercase tracking-[0.22em] text-[#8e763b]">
-                            ADDITIONAL RESONANCES • CLIFFSIDE &amp; GARDEN ESTATES
-                        </span>
+                    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-[#e8e4dc] pb-4">
+                        <div>
+                            <span className="block text-[10px] font-sans font-semibold uppercase tracking-[0.22em] text-[#8e763b] mb-1">
+                                ADDITIONAL RESONANCES
+                            </span>
+                            <h2 className="font-serif text-2xl sm:text-3xl font-normal text-[#1f1e1d] tracking-tight">
+                                Cliffside Villas &amp; Coastal Sanctuaries
+                            </h2>
+                        </div>
 
                         <span className="text-[10px] font-sans uppercase tracking-[0.18em] text-[#8e8a82]">
-                            ALL SANCTUARIES INCLUDE PRIVATE BREAKFAST &amp; VALET SERVICE
+                            SANCTUARY RATES INCLUDE PRIVATE BREAKFAST &amp; VALET SERVICE
                         </span>
                     </div>
 
@@ -168,4 +150,3 @@ export default async function AccommodationListings({ searchParams }: PageProps)
         </div>
     );
 }
-

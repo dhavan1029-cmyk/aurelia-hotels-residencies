@@ -5,9 +5,26 @@ export interface ExperienceConfirmationHeroProps {
     data: ExperienceConfirmationHeroData;
 }
 
+function isMaritimeExperience(data: ExperienceConfirmationHeroData): boolean {
+    const text = `${data.vesselRegistered.title} ${data.embarkation.location} ${data.headline}`.toLowerCase();
+    return (
+        text.includes('riva') ||
+        text.includes('yacht') ||
+        text.includes('boat') ||
+        text.includes('maritime') ||
+        text.includes('harbor') ||
+        text.includes('pontoon') ||
+        text.includes('sail') ||
+        text.includes('capri')
+    );
+}
+
 export function ExperienceConfirmationHero({ data }: ExperienceConfirmationHeroProps) {
     const isDining = data.bookingType === 'DINING_RESERVATION';
+    const isMaritime = !isDining && isMaritimeExperience(data);
     const isLinkedFolio = data.settlementMode === 'LINKED_FOLIO';
+
+    console.log(data.departureTide.time)
 
     return (
         <section
@@ -17,17 +34,19 @@ export function ExperienceConfirmationHero({ data }: ExperienceConfirmationHeroP
             {/* Background Atmospheric Photography */}
             <div className="absolute inset-0 z-0">
                 <Image
-                    src={data.heroImageUrl}
+                    src={`/experiencesAndDiningVenues${data.heroImageUrl}`}
                     alt={
                         isDining
                             ? 'Aurelia Sanctuary Gastronomic Venue'
-                            : 'Aurelia Sanctuary Maritime Expedition'
+                            : isMaritime
+                            ? 'Aurelia Sanctuary Maritime Expedition'
+                            : 'Aurelia Sanctuary Curated Experience'
                     }
                     fill
                     priority
                     className="object-cover object-center opacity-35"
                 />
-                <div className="absolute inset-0 bg-linear-to-b from-[#191817]/80 via-[#191817]/75 to-[#191817]" />
+                <div className="absolute inset-0 bg-linear-to-b from-[#191817]/40 via-[#191817]/35 to-[#191817]/80" />
             </div>
 
             {/* Foreground Content Container */}
@@ -80,10 +99,14 @@ export function ExperienceConfirmationHero({ data }: ExperienceConfirmationHeroP
 
                 {/* 4-Column Key Telemetry Summary Strip */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
-                    {/* 1. Vessel / Venue */}
+                    {/* 1. Vessel / Venue / Experience */}
                     <div className="bg-[#211f1d]/90 border border-[#36332f] p-5 space-y-1.5">
                         <span className="block text-[9.5px] font-mono tracking-[0.22em] uppercase text-[#9e998e]">
-                            {isDining ? 'GASTRONOMIC VENUE' : 'VESSEL REGISTERED'}
+                            {isDining
+                                ? 'GASTRONOMIC VENUE'
+                                : isMaritime
+                                ? 'VESSEL REGISTERED'
+                                : 'CURATED ENCOUNTER'}
                         </span>
                         <p className="font-serif text-xl text-[#fcf9f4] font-normal">
                             {data.vesselRegistered.title}
@@ -93,10 +116,14 @@ export function ExperienceConfirmationHero({ data }: ExperienceConfirmationHeroP
                         </p>
                     </div>
 
-                    {/* 2. Departure Tide / Seating Service */}
+                    {/* 2. Departure Tide / Seating Service / Scheduled Time */}
                     <div className="bg-[#211f1d]/90 border border-[#36332f] p-5 space-y-1.5">
                         <span className="block text-[9.5px] font-mono tracking-[0.22em] uppercase text-[#9e998e]">
-                            {isDining ? 'SEATING SERVICE' : 'DEPARTURE TIDE'}
+                            {isDining
+                                ? 'SEATING SERVICE'
+                                : isMaritime
+                                ? 'DEPARTURE TIDE'
+                                : 'SCHEDULED SESSION'}
                         </span>
                         <p className="font-serif text-xl text-[#fcf9f4] font-normal">
                             {data.departureTide.time}
@@ -106,10 +133,14 @@ export function ExperienceConfirmationHero({ data }: ExperienceConfirmationHeroP
                         </p>
                     </div>
 
-                    {/* 3. Embarkation / Table Placement */}
+                    {/* 3. Embarkation / Table Placement / Meeting Point */}
                     <div className="bg-[#211f1d]/90 border border-[#36332f] p-5 space-y-1.5">
                         <span className="block text-[9.5px] font-mono tracking-[0.22em] uppercase text-[#9e998e]">
-                            {isDining ? 'TABLE PLACEMENT' : 'EMBARKATION'}
+                            {isDining
+                                ? 'TABLE PLACEMENT'
+                                : isMaritime
+                                ? 'EMBARKATION'
+                                : 'MEETING POINT'}
                         </span>
                         <p className="font-serif text-xl text-[#fcf9f4] font-normal">
                             {data.embarkation.location}

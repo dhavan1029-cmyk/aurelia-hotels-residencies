@@ -53,12 +53,25 @@ function normalizeCategory(cat?: string | null): ExperienceCategoryId {
 
 export default async function ExperiencesRoute({ searchParams }: ExperiencesRouteProps) {
     const resolvedParams = searchParams ? await searchParams : {};
-    const requestedSanctuarySlug = resolvedParams.sanctuary || 'sanctuary-positano';
+    const requestedSanctuarySlug = resolvedParams.sanctuary?.trim() || undefined;
     const rawCategory = resolvedParams.category || 'all';
     const activeCategory = normalizeCategory(rawCategory);
 
-    // 1. Resolve sanctuary specification from static catalog
-    const sanctuarySpec = getSanctuaryBySlug(requestedSanctuarySlug);
+    // 1. Resolve sanctuary specification only when a sanctuary query is provided
+    const sanctuarySpec = requestedSanctuarySlug
+        ? getSanctuaryBySlug(requestedSanctuarySlug)
+        : null;
+
+    const sanctuaryWhereClause = requestedSanctuarySlug
+        ? {
+              sanctuary: {
+                  OR: [
+                      { slug: requestedSanctuarySlug },
+                      ...(sanctuarySpec ? [{ code: sanctuarySpec.code }] : []),
+                  ],
+              },
+          }
+        : {};
 
     // 2. Query relational database with defensive error trapping
     let sanctuaryDb: any = null;
@@ -67,33 +80,23 @@ export default async function ExperiencesRoute({ searchParams }: ExperiencesRout
 
     try {
         const [sanctuaryRes, experiencesRes, diningRes] = await Promise.all([
-            prisma.sanctuary.findFirst({
-                where: {
-                    OR: [
-                        { slug: requestedSanctuarySlug },
-                        { code: sanctuarySpec.code },
-                    ],
-                },
-            }),
+            requestedSanctuarySlug
+                ? prisma.sanctuary.findFirst({
+                      where: {
+                          OR: [
+                              { slug: requestedSanctuarySlug },
+                              ...(sanctuarySpec ? [{ code: sanctuarySpec.code }] : []),
+                          ],
+                      },
+                  })
+                : Promise.resolve(null),
             prisma.experience.findMany({
-                where: {
-                    sanctuary: {
-                        OR: [
-                            { slug: requestedSanctuarySlug },
-                            { code: sanctuarySpec.code },
-                        ],
-                    },
-                },
+                where: sanctuaryWhereClause,
+                include: { sanctuary: true },
             }),
             prisma.diningVenue.findMany({
-                where: {
-                    sanctuary: {
-                        OR: [
-                            { slug: requestedSanctuarySlug },
-                            { code: sanctuarySpec.code },
-                        ],
-                    },
-                },
+                where: sanctuaryWhereClause,
+                include: { sanctuary: true },
                 orderBy: { michelinStars: 'desc' },
             }),
         ]);
@@ -107,8 +110,9 @@ export default async function ExperiencesRoute({ searchParams }: ExperiencesRout
         diningVenues = [];
     }
 
-    // Resolved sanctuary canonical slug
-    const resolvedSanctuarySlug = sanctuaryDb?.slug || sanctuarySpec.slug || requestedSanctuarySlug;
+    // Resolved sanctuary canonical slug (empty string when viewing all sanctuaries)
+    const resolvedSanctuarySlug =
+        sanctuaryDb?.slug || sanctuarySpec?.slug || requestedSanctuarySlug || '';
 
     // 3. Compute category counts for filter tabs with normalized category keys
     const categoryCounts: Record<string, number> = {};
@@ -155,7 +159,10 @@ export default async function ExperiencesRoute({ searchParams }: ExperiencesRout
     const editorialData = mapSanctuaryToEditorialHeader(sanctuaryDb || null);
 
     const featuredExpeditionData = flagshipExperience
-        ? mapToFeaturedExpeditionData(flagshipExperience, sanctuaryDb)
+        ? mapToFeaturedExpeditionData(
+              flagshipExperience,
+              flagshipExperience.sanctuary || sanctuaryDb
+          )
         : undefined;
 
     const gastronomicVenuesData = diningVenues.map(function (v) {
@@ -174,10 +181,14 @@ export default async function ExperiencesRoute({ searchParams }: ExperiencesRout
     return (
         <ExperiencesPage
             resolvedSanctuarySlug={resolvedSanctuarySlug}
-            sanctuaryName={sanctuarySpec.name}
-            sanctuaryCode={sanctuarySpec.code}
-            sanctuaryRegionTag={sanctuarySpec.regionTag}
-            majordomoDirectPhone={sanctuarySpec.majordomoDirectPhone}
+            sanctuaryName={sanctuarySpec?.name || 'All Aurelia Sanctuaries'}
+            sanctuaryCode={sanctuarySpec?.code || 'GLOBAL'}
+            sanctuaryRegionTag={
+                sanctuarySpec?.regionTag || 'POSITANO • CAP D’ANTIBES • ST. MORITZ'
+            }
+            majordomoDirectPhone={
+                sanctuarySpec?.majordomoDirectPhone || '+39 089 875 111'
+            }
             activeCategory={activeCategory}
             telemetryData={telemetryData}
             editorialData={editorialData}
@@ -193,4 +204,3 @@ export default async function ExperiencesRoute({ searchParams }: ExperiencesRout
         />
     );
 }
-

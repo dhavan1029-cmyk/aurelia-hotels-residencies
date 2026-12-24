@@ -13,10 +13,12 @@ import {
     ExperienceProvisionOption,
     ExperienceSchedulingFormValues,
     DiningVenueContextDetails,
+    TableSeatingOption,
 } from './ExperienceSchedulingForm';
 import { ExperienceFolioRail } from './ExperienceFolioRail';
 import bookExperienceAction, { BookExperiencePayload } from '@/lib/hotel/actions/bookExperience';
-import { CountryIso2 } from '@/lib/data/phoneValidator';
+import { CountryIso2, STRICT_COUNTRY_PLANS } from '@/lib/data/phoneValidator';
+import { CurrencyCode } from '@/app/generated/prisma/enums';
 
 // ============================================================================
 // 1. TYPE CONTRACTS & PROPS
@@ -30,6 +32,8 @@ export interface ExperienceCheckoutCoordinatorProps {
         slug: string;
         title: string;
         category: string;
+        sanctuarySlug?: string;
+        seatingOptions?: TableSeatingOption[];
         priceFrom: number;
         imageUrl: string;
         durationLabel?: string;
@@ -39,13 +43,29 @@ export interface ExperienceCheckoutCoordinatorProps {
         maxPartySize?: number;
     };
     activeStay: ActiveStayFolioInfo | null;
+    eligibleStays?: ActiveStayFolioInfo[];
     departureSlots: DepartureSlotOption[];
     provisions: ExperienceProvisionOption[];
     initialUser?: {
         name?: string;
         email?: string;
         phone?: string;
+        countryIso?: CountryIso2
     } | null;
+}
+
+function formatEditorialDate(isoDate: string): string {
+    try {
+        const parsed = new Date(`${isoDate}T00:00:00`);
+        return parsed.toLocaleDateString('en-US', {
+            weekday: 'long',
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric',
+        });
+    } catch {
+        return isoDate;
+    }
 }
 
 // ============================================================================
@@ -57,6 +77,7 @@ export function ExperienceCheckoutCoordinator({
     diningDetails,
     experience,
     activeStay,
+    eligibleStays = [],
     departureSlots,
     provisions,
     initialUser,
@@ -66,41 +87,110 @@ export function ExperienceCheckoutCoordinator({
     const [actionError, setActionError] = useState<string | null>(null);
 
     const isDining = bookingType === 'DINING_RESERVATION';
-    const resolvedMaxGuests = experience.maxPartySize ?? (isDining ? 6 : 6);
+    const resolvedMaxGuests = experience.maxPartySize ?? 6;
 
-    // 1. Settlement Account Mode (Defaults to Room Folio if active stay detected)
-    const [settlementMode, setSettlementMode] = useState<SettlementAccountMode>(
-        activeStay?.folioNumber ? 'INSCRIBE_ROOM_FOLIO' : 'STANDALONE_CARD'
+    const staysList =
+        eligibleStays.length > 0
+            ? eligibleStays
+            : activeStay
+            ? [activeStay]
+            : [];
+
+    // 1. Selected Stay Folio & Settlement Account Mode
+    const [selectedFolioNumber, setSelectedFolioNumber] = useState<string>(
+        staysList[0]?.folioNumber || ''
     );
+
+    const resolvedStay =
+        staysList.find(function (s) {
+            return s.folioNumber === selectedFolioNumber;
+        }) ||
+        staysList[0] ||
+        null;
+
+    const [settlementMode, setSettlementMode] = useState<SettlementAccountMode>(
+        resolvedStay?.folioNumber ? 'INSCRIBE_ROOM_FOLIO' : 'STANDALONE_CARD'
+    );
+
+    const stayCheckInIso = resolvedStay?.checkInIso || null;
+    const stayCheckOutIso = resolvedStay?.checkOutIso || null;
+    const initialDateIso = stayCheckInIso || new Date().toISOString().slice(0, 10);
 
     // 2. Scheduling & Form Values State
     const [formValues, setFormValues] = useState<ExperienceSchedulingFormValues>({
-        selectedDateDisplay: '8th December 2026, Tuesday',
-        selectedDateIso: '2026-12-08',
-        stayNightContext: activeStay
-            ? `Stay Night 3 of 6 • Suite ${activeStay.roomUnitNumber}`
+        selectedDateDisplay: formatEditorialDate(initialDateIso),
+        selectedDateIso: initialDateIso,
+        stayNightContext: resolvedStay
+            ? `Folio #${resolvedStay.folioNumber} • Suite ${resolvedStay.roomUnitNumber}`
             : isDining
-            ? 'Sanctuary Positano • Gastronomic Registry'
-            : 'Sanctuary Positano Pontoon Pier',
+            ? 'Sanctuary Gastronomic Registry'
+            : 'Sanctuary Private Concierge',
         isDateLocked: false,
         guestsCount: Math.min(2, resolvedMaxGuests),
         maxGuests: resolvedMaxGuests,
-        selectedDepartureSlotId: departureSlots[0]?.id || (isDining ? 'slot-twilight' : 'sunrise-calm'),
+        selectedDepartureSlotId:
+            departureSlots[0]?.id || (isDining ? 'slot-twilight' : 'sunrise-calm'),
         selectedProvisionIds: provisions[0]?.id ? [provisions[0].id] : [],
         gastronomicDirectives: isDining
             ? 'Severe shellfish precaution. Requesting quiet edge terrace table with Sommelier Gran Cru reserve decanted 30 minutes prior.'
-            : 'Chilled crystal flutes upon boarding. Patron enjoys organic Amalfi lemon peels with sparkling mineral reserve.',
-        tableSeatingPreference: isDining ? 'CLIFFSIDE EDGE TERRACE' : undefined,
-        leadPatronName: initialUser?.name || activeStay?.patronName || 'Julian Vane',
+            : 'Chilled crystal flutes upon arrival. Patron enjoys organic citrus peels with sparkling mineral reserve.',
+        tableSeatingPreference: isDining
+            ? experience.seatingOptions?.[0]?.label || undefined
+            : undefined,
+        leadPatronName: initialUser?.name || resolvedStay?.patronName || 'Julian Vane',
         sanctuaryResidence:
-            activeStay?.suiteTitle ||
-            (activeStay?.roomUnitNumber ? `Suite ${activeStay.roomUnitNumber}` : 'Non-Resident Patron'),
-        directPhoneCountryCode: '+39',
-        directPhoneNumber: initialUser?.phone || '347 123 4567',
-        directPhoneIso: 'GB',
+            resolvedStay?.suiteTitle ||
+            (resolvedStay?.roomUnitNumber ? `Suite ${resolvedStay.roomUnitNumber}` : 'Non-Resident Patron'),
+        directPhoneCountryCode: STRICT_COUNTRY_PLANS[initialUser?.countryIso || 'GB'].callingCode,
+        directPhoneNumber: initialUser?.phone?.replace(STRICT_COUNTRY_PLANS[initialUser?.countryIso || 'GB'].callingCode, '') || '347 123 4567',
+        directPhoneIso: initialUser?.countryIso,
         nauticalPassEmail: initialUser?.email || 'julian.vane@sovereign-patron.ch',
         termsAccepted: true,
     });
+
+    function handleSelectStay(folioNumber: string) {
+        setSelectedFolioNumber(folioNumber);
+        const nextStay = staysList.find(function (s) {
+            return s.folioNumber === folioNumber;
+        });
+        if (nextStay) {
+            setFormValues(function (prev) {
+                const nextMin = nextStay.checkInIso || null;
+                const nextMax = nextStay.checkOutIso || null;
+                const currentIso = prev.selectedDateIso || '';
+                const isOutOfWindow =
+                    settlementMode === 'INSCRIBE_ROOM_FOLIO' &&
+                    ((nextMin && currentIso < nextMin) || (nextMax && currentIso > nextMax));
+                const nextDateIso = isOutOfWindow && nextMin ? nextMin : currentIso;
+
+                return {
+                    ...prev,
+                    selectedDateIso: nextDateIso,
+                    selectedDateDisplay: nextDateIso ? formatEditorialDate(nextDateIso) : prev.selectedDateDisplay,
+                    stayNightContext: `Folio #${nextStay.folioNumber} • Suite ${nextStay.roomUnitNumber}`,
+                    sanctuaryResidence: nextStay.suiteTitle || `Suite ${nextStay.roomUnitNumber}`,
+                };
+            });
+        }
+    }
+
+    function handleSelectMode(mode: SettlementAccountMode) {
+        setSettlementMode(mode);
+        if (mode === 'INSCRIBE_ROOM_FOLIO' && stayCheckInIso) {
+            setFormValues(function (prev) {
+                const currentIso = prev.selectedDateIso || '';
+                const isOutOfWindow =
+                    currentIso < stayCheckInIso ||
+                    (stayCheckOutIso ? currentIso > stayCheckOutIso : false);
+                if (!isOutOfWindow) return prev;
+                return {
+                    ...prev,
+                    selectedDateIso: stayCheckInIso,
+                    selectedDateDisplay: formatEditorialDate(stayCheckInIso),
+                };
+            });
+        }
+    }
 
     function handleFormChange(updated: Partial<ExperienceSchedulingFormValues>) {
         setFormValues(function (prev) {
@@ -127,6 +217,7 @@ export function ExperienceCheckoutCoordinator({
         return s.id === formValues.selectedDepartureSlotId;
     });
 
+
     const formattedShortDate = formValues.selectedDateIso
         ? new Date(`${formValues.selectedDateIso}T00:00:00`).toLocaleDateString('en-US', {
               weekday: 'short',
@@ -143,32 +234,36 @@ export function ExperienceCheckoutCoordinator({
     function handleConfirmReservation() {
         setActionError(null);
 
-        const targetDate = formValues.selectedDateIso || '2026-10-28';
+        const targetDate = formValues.selectedDateIso || initialDateIso;
 
         const payload: BookExperiencePayload = {
             bookingType,
             experienceId: isDining ? undefined : experience.id,
             experienceSlug: isDining ? undefined : experience.slug,
             diningVenueId: isDining ? experience.id : undefined,
-            sanctuarySlug: 'sanctuary-positano',
+            sanctuarySlug: experience.sanctuarySlug || 'sanctuary-positano',
             settlementMode,
+            ...(settlementMode === 'INSCRIBE_ROOM_FOLIO' && resolvedStay?.folioNumber
+                ? { targetBookingRef: resolvedStay.folioNumber }
+                : {}),
             selectedDate: targetDate,
             departureSlotId: formValues.selectedDepartureSlotId,
             departureSlotDisplay:
-                currentSlot?.label || (isDining ? 'TWILIGHT CLIFFSIDE SEATING' : 'MORNING SUNRISE CRUISE'),
+                currentSlot?.label || (isDining ? 'TWILIGHT SEATING' : 'MORNING SESSION'),
+            departureTime: currentSlot?.time || '12:30',
             guestsCount: formValues.guestsCount,
             selectedProvisions: selectedProvisionsSummary,
             gastronomicDirectives: formValues.gastronomicDirectives,
             tableSeatingPreference: formValues.tableSeatingPreference,
             leadPatronName: formValues.leadPatronName,
             sanctuaryResidenceUnit:
-                activeStay?.roomUnitNumber ||
+                resolvedStay?.roomUnitNumber ||
                 (formValues.sanctuaryResidence.includes('Suite') ? formValues.sanctuaryResidence : undefined),
-            directPhoneCountryCode: formValues.directPhoneCountryCode,
+            directPhoneCountryCode: formValues.directPhoneCountryCode as CountryIso2,
             directPhoneNumber: formValues.directPhoneNumber,
             directPhoneIso: formValues.directPhoneIso || 'GB',
             nauticalPassEmail: formValues.nauticalPassEmail,
-            currency: experience.currency || 'EUR',
+            currency: (experience.currency as CurrencyCode) || 'EUR',
             termsAccepted: formValues.termsAccepted,
         };
 
@@ -211,9 +306,12 @@ export function ExperienceCheckoutCoordinator({
 
             {/* Active Stay Folio Detection Banner */}
             <StayFolioDetectionBanner
-                activeStay={activeStay}
+                activeStay={resolvedStay}
+                eligibleStays={staysList}
+                selectedFolioNumber={selectedFolioNumber}
+                onSelectStay={handleSelectStay}
                 selectedMode={settlementMode}
-                onSelectMode={setSettlementMode}
+                onSelectMode={handleSelectMode}
                 disabled={isPending}
             />
 
@@ -223,11 +321,16 @@ export function ExperienceCheckoutCoordinator({
                 <div className="lg:col-span-7 xl:col-span-8 space-y-8">
                     <ExperienceSchedulingForm
                         bookingType={bookingType}
+                        experienceCategory={experience.category}
+                        sanctuarySlug={experience.sanctuarySlug}
+                        seatingOptions={experience.seatingOptions}
                         diningDetails={diningDetails}
                         values={formValues}
                         departureSlots={departureSlots}
                         provisions={provisions}
                         currencySymbol={experience.currency}
+                        minDateIso={settlementMode === 'INSCRIBE_ROOM_FOLIO' ? stayCheckInIso : null}
+                        maxDateIso={settlementMode === 'INSCRIBE_ROOM_FOLIO' ? stayCheckOutIso : null}
                         onChange={handleFormChange}
                         disabled={isPending}
                     />
@@ -243,24 +346,24 @@ export function ExperienceCheckoutCoordinator({
                         durationLabel={experience.durationLabel || (isDining ? '2 HOURS' : '4 HOURS')}
                         vesselBerth={
                             experience.vesselBerth ||
-                            (isDining ? 'Ristorante Il Belvedere • Positano' : 'Sanctuary Positano • Pontoon Dock 01')
+                            (isDining ? 'Sanctuary Dining Salon' : 'Sanctuary Private Concierge')
                         }
                         departureTimeDisplay={departureDisplay}
                         commanderName={
                             experience.commanderName ||
-                            (isDining ? 'Head Sommelier Roberto Donati' : 'Capitano Matteo Rossi')
+                            (isDining ? 'Head Sommelier' : 'Sanctuary Liaison')
                         }
                         basePrice={experience.priceFrom * formValues.guestsCount}
                         guestsCount={formValues.guestsCount}
                         selectedProvisions={selectedProvisionsSummary}
-                        membershipTierLabel={activeStay?.membershipTierLabel || 'Sovereign Key'}
+                        membershipTierLabel={resolvedStay?.membershipTierLabel || 'Sovereign Key'}
                         courtesyDiscountPercent={
                             settlementMode === 'INSCRIBE_ROOM_FOLIO'
-                                ? activeStay?.courtesyDiscountPercent ?? 15
+                                ? resolvedStay?.courtesyDiscountPercent ?? 15
                                 : 0
                         }
                         settlementMode={settlementMode}
-                        roomUnitNumber={activeStay?.roomUnitNumber || '402'}
+                        roomUnitNumber={resolvedStay?.roomUnitNumber || '402'}
                         conciergePhoneDisplay="+39 089 875 111"
                         conciergePhoneTel="+39089875111"
                         currencySymbol={experience.currency}
@@ -273,5 +376,3 @@ export function ExperienceCheckoutCoordinator({
         </div>
     );
 }
-
-export default ExperienceCheckoutCoordinator;

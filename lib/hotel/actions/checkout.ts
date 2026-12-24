@@ -176,7 +176,7 @@ async function executeBookingTransaction(
         'EUR'
     ).toUpperCase() as CurrencyCode;
 
-    const nightlyRate = accommodation.basePriceNightly || 3450;
+    const nightlyRate = accommodation.basePriceNightly;
     const roomNightlyTotal = nightlyRate * nightsCount;
 
     const experiencesTotal = matchedExperiences.reduce(function (sum, exp) {
@@ -185,7 +185,7 @@ async function executeBookingTransaction(
 
     const discountPercent = resolveSovereignDiscountPercent(userSovereignTier);
     const sovereignDiscountTotal = Number(
-        ((roomNightlyTotal * discountPercent) / 100).toFixed(2)
+        (((roomNightlyTotal + experiencesTotal) * discountPercent) / 100).toFixed(2)
     );
 
     const cleaningFeeAmount =
@@ -194,8 +194,7 @@ async function executeBookingTransaction(
             : 0;
 
     const taxableSubtotal =
-        Math.max(0, roomNightlyTotal - sovereignDiscountTotal) +
-        experiencesTotal +
+        Math.max(0, roomNightlyTotal + experiencesTotal - sovereignDiscountTotal) +
         cleaningFeeAmount;
 
     const vatRate = accommodation.vatRate ?? 10.0;

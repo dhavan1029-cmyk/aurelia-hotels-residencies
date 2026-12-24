@@ -20,7 +20,7 @@ export interface ExperienceFolioRailProps {
     categoryLabel?: string; // e.g. "FLAGSHIP MARITIME CHARTER" or "MICHELIN DINING"
     imageUrl?: string;
     durationLabel?: string; // e.g. "4 HOURS" or "2 HOURS"
-    vesselBerth?: string; // e.g. "Sanctuary Positano • Pontoon Dock 01" or "Ristorante Il Belvedere • Cliffside Terrace"
+    vesselBerth?: string; // e.g. "Sanctuary Positano • Pontoon Dock 01" or "Ristorante Il Belvedere"
     departureTimeDisplay?: string; // e.g. "Wed 28 Oct • 08:30 AM Sunrise"
     commanderName?: string; // e.g. "Capitano Matteo Rossi" or "Head Sommelier Roberto Donati"
     basePrice: number; // e.g. 1850 or 0
@@ -38,6 +38,19 @@ export interface ExperienceFolioRailProps {
     disabled?: boolean;
 }
 
+function isMaritimeLabel(categoryLabel: string): boolean {
+    const normalized = categoryLabel.toLowerCase();
+    return (
+        normalized.includes('maritime') ||
+        normalized.includes('marine') ||
+        normalized.includes('yacht') ||
+        normalized.includes('nautical') ||
+        normalized.includes('sail') ||
+        normalized.includes('riva') ||
+        normalized.includes('cruise')
+    );
+}
+
 // ============================================================================
 // 2. EXPERIENCE & DINING STICKY FOLIO RAIL COMPONENT
 // ============================================================================
@@ -45,12 +58,12 @@ export interface ExperienceFolioRailProps {
 export function ExperienceFolioRail({
     bookingType = 'EXPERIENCE',
     experienceTitle = 'Private Riva Aquarama Faraglioni & Capri Expedition',
-    categoryLabel = 'FLAGSHIP MARITIME CHARTER',
+    categoryLabel = 'CURATED SANCTUARY EXPERIENCE',
     imageUrl = 'https://images.unsplash.com/photo-1544551763-46a013bb70d5?auto=format&fit=crop&w=1200&q=80',
     durationLabel = '4 HOURS',
-    vesselBerth = 'Sanctuary Positano • Pontoon Dock 01',
-    departureTimeDisplay = 'Wed 28 Oct • 08:30 AM Sunrise',
-    commanderName = 'Capitano Matteo Rossi',
+    vesselBerth = 'Sanctuary Private Concierge',
+    departureTimeDisplay = 'Wed 28 Oct • 08:30 AM',
+    commanderName = 'Sanctuary Liaison',
     basePrice = 1850,
     guestsCount = 2,
     selectedProvisions = [],
@@ -66,6 +79,7 @@ export function ExperienceFolioRail({
     disabled = false,
 }: ExperienceFolioRailProps) {
     const isDining = bookingType === 'DINING_RESERVATION';
+    const isMaritime = !isDining && isMaritimeLabel(categoryLabel);
 
     // ------------------------------------------------------------------------
     // TARIFF COMPUTATIONS
@@ -76,14 +90,12 @@ export function ExperienceFolioRail({
 
     const grossSubtotal = basePrice + provisionsSubtotal;
 
-    // Apply Sovereign Courtesy Discount if in folio mode or keyholder
     const isSovereignActive = courtesyDiscountPercent > 0 && grossSubtotal > 0;
     const discountAmount = isSovereignActive
         ? (grossSubtotal * courtesyDiscountPercent) / 100
         : 0;
 
     const netEstimatedTotal = Math.max(0, grossSubtotal - discountAmount);
-
     const isInscribeMode = settlementMode === 'INSCRIBE_ROOM_FOLIO';
 
     return (
@@ -93,10 +105,10 @@ export function ExperienceFolioRail({
         >
             {/* Master Card Enclave */}
             <div className="bg-[#fcf9f4] border border-[#e8e4dc] shadow-[0_4px_24px_rgba(31,30,29,0.04)] overflow-hidden">
-                {/* 1. Vessel / Dining Room Banner Image */}
+                {/* 1. Vessel / Dining Room / Experience Banner Image */}
                 <div className="relative aspect-16/10 w-full bg-[#1f1e1d] overflow-hidden">
                     <Image
-                        src={imageUrl}
+                        src={`/experiencesAndDiningVenues${imageUrl}`}
                         alt={experienceTitle}
                         fill
                         className="object-cover opacity-90 transition-transform duration-700 hover:scale-105"
@@ -121,16 +133,16 @@ export function ExperienceFolioRail({
                     </div>
                 </div>
 
-                {/* 2. Operational Berth / Dining Room & Host Metadata */}
+                {/* 2. Operational Location & Host Metadata */}
                 <div className="p-5 lg:p-6 border-b border-[#e8e4dc] bg-white space-y-3.5 text-xs text-[#52504b]">
-                    {/* Vessel Berth / Dining Room */}
+                    {/* Location / Berth / Dining Room */}
                     <div className="flex items-start justify-between gap-3">
                         <div className="flex items-center gap-2 text-[#716f6a]">
                             <svg className="w-3.5 h-3.5 text-[#8e763b] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path strokeLinecap="square" strokeLinejoin="miter" strokeWidth="1.5" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
                             </svg>
                             <span className="font-mono text-[10px] tracking-[0.16em] uppercase">
-                                {isDining ? 'Dining Room' : 'Vessel Berth'}
+                                {isDining ? 'Dining Room' : isMaritime ? 'Vessel Berth' : 'Sanctuary'}
                             </span>
                         </div>
                         <span className="font-sans font-medium text-[#1f1e1d] text-right">
@@ -138,14 +150,14 @@ export function ExperienceFolioRail({
                         </span>
                     </div>
 
-                    {/* Departure / Seating Slot */}
+                    {/* Departure / Seating / Session Slot */}
                     <div className="flex items-start justify-between gap-3">
                         <div className="flex items-center gap-2 text-[#716f6a]">
                             <svg className="w-3.5 h-3.5 text-[#8e763b] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path strokeLinecap="square" strokeLinejoin="miter" strokeWidth="1.5" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                             </svg>
                             <span className="font-mono text-[10px] tracking-[0.16em] uppercase">
-                                {isDining ? 'Seating' : 'Departure'}
+                                {isDining ? 'Seating' : isMaritime ? 'Departure' : 'Session'}
                             </span>
                         </div>
                         <span className="font-sans font-medium text-[#1f1e1d] text-right">
@@ -153,14 +165,14 @@ export function ExperienceFolioRail({
                         </span>
                     </div>
 
-                    {/* Commander / Sommelier on Duty */}
+                    {/* Commander / Sommelier / Liaison on Duty */}
                     <div className="flex items-start justify-between gap-3">
                         <div className="flex items-center gap-2 text-[#716f6a]">
                             <svg className="w-3.5 h-3.5 text-[#8e763b] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path strokeLinecap="square" strokeLinejoin="miter" strokeWidth="1.5" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                             </svg>
                             <span className="font-mono text-[10px] tracking-[0.16em] uppercase">
-                                {isDining ? 'Host / Sommelier' : 'Commander'}
+                                {isDining ? 'Host / Sommelier' : isMaritime ? 'Commander' : 'Liaison'}
                             </span>
                         </div>
                         <span className="font-sans font-medium text-[#1f1e1d] text-right">
@@ -176,12 +188,14 @@ export function ExperienceFolioRail({
                     </span>
 
                     <div className="space-y-3 font-mono text-xs">
-                        {/* Base Charter / Table Reservation Tariff */}
+                        {/* Base Tariff */}
                         <div className="flex items-center justify-between text-[#1f1e1d]">
                             <span className="text-[#52504b] font-sans">
                                 {isDining
                                     ? `Table Reservation (${guestsCount} ${guestsCount === 1 ? 'Cover' : 'Covers'})`
-                                    : `Charter Base Tariff (${guestsCount} ${guestsCount === 1 ? 'Guest' : 'Guests'})`}
+                                    : isMaritime
+                                    ? `Charter Base Tariff (${guestsCount} ${guestsCount === 1 ? 'Guest' : 'Guests'})`
+                                    : `Experience Tariff (${guestsCount} ${guestsCount === 1 ? 'Guest' : 'Guests'})`}
                             </span>
                             <span className="font-semibold">
                                 {isDining && basePrice === 0 ? (
@@ -238,7 +252,9 @@ export function ExperienceFolioRail({
                             <span className="font-sans">
                                 {isDining
                                     ? 'Sanctuary Table & Sommelier Service'
-                                    : 'Ecological Seal & Port Marine Surcharge'}
+                                    : isMaritime
+                                    ? 'Ecological Seal & Port Marine Surcharge'
+                                    : 'Ecological Seal & Private Liaison Service'}
                             </span>
                             <span className="font-mono text-[#8e763b] uppercase">INCLUDED</span>
                         </div>
@@ -312,7 +328,9 @@ export function ExperienceFolioRail({
                         <p className="text-[10px] text-[#a4a199] mt-0.5">
                             {isDining
                                 ? `Extension ${roomUnitNumber} connects straight to Maître d' & Sommelier Desk`
-                                : `Extension ${roomUnitNumber} connects straight to Harbor Pier Master`}
+                                : isMaritime
+                                ? `Extension ${roomUnitNumber} connects straight to Harbor Pier Master`
+                                : `Extension ${roomUnitNumber} connects straight to Sanctuary Concierge Desk`}
                         </p>
                     </div>
                 </div>
@@ -336,23 +354,29 @@ export function ExperienceFolioRail({
                 </div>
             </div>
 
-            {/* Live Maritime / Gastronomic Telemetry Strip */}
+            {/* Live Sanctuary / Gastronomic / Maritime Telemetry Strip */}
             <div className="bg-[#f6f3ee] border border-[#e8e4dc] p-4 flex items-center justify-between gap-3 text-xs">
                 <div className="flex items-center gap-2.5">
-                    <span className="text-base text-[#8e763b]">{isDining ? '✦' : '♒'}</span>
+                    <span className="text-base text-[#8e763b]">{isMaritime ? '♒' : '✦'}</span>
                     <div>
                         <span className="text-[9px] font-mono tracking-[0.2em] uppercase text-[#716f6a] block">
-                            {isDining ? 'GASTRONOMIC & CELLAR TELEMETRY' : 'MARITIME WEATHER TELEMETRY'}
+                            {isDining
+                                ? 'GASTRONOMIC & CELLAR TELEMETRY'
+                                : isMaritime
+                                ? 'MARITIME WEATHER TELEMETRY'
+                                : 'SANCTUARY CONDITIONS'}
                         </span>
                         <span className="text-[11px] font-medium text-[#1f1e1d]">
                             {isDining
-                                ? 'Cliffside Terrace • 21°C Evening Breeze'
-                                : 'Tyrrhenian Sea Swell 0.2m • S-SW Wind 4 knots'}
+                                ? 'Evening Service • Sommelier Vault Active'
+                                : isMaritime
+                                ? 'Tyrrhenian Sea Swell 0.2m • S-SW Wind 4 knots'
+                                : 'Private Enclave • Bespoke Staging Ready'}
                         </span>
                     </div>
                 </div>
                 <span className="text-[11px] font-mono text-[#8e763b] font-semibold shrink-0">
-                    {isDining ? 'Cellar 13°C' : 'Water 22°C'}
+                    {isDining ? 'Cellar 13°C' : isMaritime ? 'Water 22°C' : '24/7 Liaison'}
                 </span>
             </div>
         </aside>

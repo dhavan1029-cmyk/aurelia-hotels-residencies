@@ -10,7 +10,7 @@ export function Navbar() {
     const pathname = usePathname()
 
     return (
-        <header className={`${(new Set(['/login', '/register', '/profile', '/verify', '/register/welcome', '/checkout'])).has(pathname) ? 'hidden' : 'sticky'} top-0 z-40 w-full bg-[#fcf9f4]/90 backdrop-blur-md border-b border-[#e8e4dc]`}>
+        <header className={`${(new Set(['/login', '/register', '/profile', '/verify', '/register/welcome', '/checkout', '/experiences/checkout'])).has(pathname) ? 'hidden' : 'sticky'} top-0 z-40 w-full bg-[#fcf9f4]/90 backdrop-blur-md border-b border-[#e8e4dc]`}>
             <div className="max-w-7xl mx-auto h-20 flex items-center justify-between">
                {/* Brand Monogram & Wordmark */}
                 <Link href="/" className="flex flex-col items-center group text-center">
@@ -19,10 +19,10 @@ export function Navbar() {
 
                 {/* Desktop Navigation */}
                 <nav className="hidden md:flex items-center gap-8 text-[12px] uppercase tracking-widest font-sans text-[#2f2e2c]">
-                    <Link href="/accommodations?sanctuary=positano" className={`transition-colors p-1 ${pathname.includes('/accommodations') ? 'font-semibold text-black bg-black/20' : 'hover:text-[#8e763b]'}`}>
+                    <Link href="/accommodations" className={`transition-colors p-1 ${pathname.includes('/accommodations') ? 'font-semibold text-black bg-black/20' : 'hover:text-[#8e763b]'}`}>
                         Accommodations
                     </Link>
-                    <Link href="/experiences?sanctuary=positano" className={`transition-colors ${pathname.includes('/experiences') ? 'font-semibold text-black bg-black/20 p-1' : 'hover:text-[#8e763b]'}`}>
+                    <Link href="/experiences" className={`transition-colors ${pathname.includes('/experiences') ? 'font-semibold text-black bg-black/20 p-1' : 'hover:text-[#8e763b]'}`}>
                         Gastronomy & Spa
                     </Link>
                     <Link href="/heritage" className={`transition-colors ${pathname.includes('/heritage') ? 'font-semibold text-black bg-black/20 p-1' : 'hover:text-[#8e763b]'}`}>

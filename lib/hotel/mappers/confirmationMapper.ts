@@ -10,6 +10,7 @@ import type {
     VoucherFolioAccounting,
     ResidenceHostLiaison,
     VoucherFolioTransaction,
+    InscribedVoucherActivity,
 } from '@/components/hotel/confirmation/SovereignVoucherCard';
 import type {
     DynamicArrivalCalibrationData,
@@ -168,6 +169,9 @@ export interface DbLineItemPayload {
     totalPrice: number;
     currency: string;
     experienceId?: string | null;
+    experience?: {
+        title: string;
+    } | null;
     scheduledDate?: Date | string | null;
     scheduledTime?: string | null;
     durationMinutes?: number | null;
@@ -341,7 +345,7 @@ export function mapBookingToSovereignVoucher(
     const cityTaxAndResortDues = booking.cityTaxTotal ?? 5 * guests * nights;
     const hospitalityVatPercentage = booking.accommodationCategory?.vatRate ?? 0;
 
-    const hospitalityVatAmount = Math.round((suiteTariffTotal * hospitalityVatPercentage) / 100);
+    const hospitalityVatAmount = Math.round(((suiteTariffTotal + experiencesTotal + (booking.accommodationCategory?.cleaningFee || 0) - sovereignDiscountTotal)* hospitalityVatPercentage) / 100);
     const grandTotal =
         booking.grandTotal ??
         Math.max(0, suiteTariffTotal - sovereignDiscountTotal) +
@@ -385,7 +389,8 @@ export function mapBookingToSovereignVoucher(
             if (
                 item.itemType === 'EXPERIENCE' ||
                 item.itemType === 'WELLNESS_SPA' ||
-                item.itemType === 'TRANSFER'
+                item.itemType === 'TRANSFER' ||
+                item.itemType === 'DINING_RESERVATION'
             ) {
                 inclusions.push({
                     id: item.id || `exp-item-${i}`,
@@ -475,13 +480,54 @@ export function mapBookingToSovereignVoucher(
             : [],
     };
 
+    const inscribedActivities: InscribedVoucherActivity[] = Array.isArray(booking.lineItems)
+        ? booking.lineItems
+              .filter(function (li) {
+                  return (
+                      li.itemType === 'EXPERIENCE' ||
+                      li.itemType === 'DINING_RESERVATION' ||
+                      li.itemType === 'DINING' ||
+                      Boolean(li.experience)
+                  );
+              })
+              .map(function (li) {
+                  const itemTotal =
+                      typeof li.totalPrice === 'number'
+                          ? li.totalPrice
+                          : li.unitPrice * li.quantity;
+
+                  return {
+                      id: li.id,
+                      title: li.experience?.title || li.title,
+                      itemType: li.itemType,
+                      scheduledDateDisplay: li.scheduledDate
+                          ? new Date(li.scheduledDate).toLocaleDateString('en-US', {
+                                month: 'short',
+                                day: '2-digit',
+                                year: 'numeric',
+                            })
+                          : undefined,
+                      totalPrice: itemTotal,
+                      currency: li.currency || booking.currency || 'EUR',
+                      canCancel: itemTotal > 0,
+                  };
+              })
+        : [];
+
+    const canCancelActivities = ['CONFIRMED', 'GUARANTEED', 'PENDING_PAYMENT'].includes(
+        booking.status
+    );
+
     return {
+        bookingReference: booking.bookingReference,
         cardLastFour,
         cardIssuer,
         stay,
         inclusions,
         assignedHost,
         accounting,
+        inscribedActivities,
+        canCancelActivities,
     };
 }
 

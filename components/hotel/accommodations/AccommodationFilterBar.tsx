@@ -204,9 +204,9 @@ export function FilterBar({
 
     return (
         <section
-            className={`w-full py-6 px-4 sm:px-8 lg:px-12 text-[#1f1e1d] relative z-50 ${className}`}
+            className={`max-w-7xl mx-auto py-6 pb-10 text-[#1f1e1d] relative ${className}`}
         >
-            <div className="max-w-7xl mx-auto space-y-4">
+            <div className="w-full mx-auto space-y-4">
                 {/* MASTER FILTER CONSOLE CARD */}
                 <div className="border border-[#e4ded2] p-5 sm:p-7 space-y-6 bg-white/95 backdrop-blur-md shadow-[0_4px_24px_rgba(31,30,29,0.03)]">
                     {/* ROW 1: PRIMARY STAY HORIZON & PATRON SELECTION */}

@@ -8,15 +8,61 @@ import type {
     HarborLogisticsData,
 } from '@/components/hotel/experiences/confirmation/experienceConfirmation';
 import { CURRENCY_SYMBOLS } from '@/lib/data/currencyCatalog';
+import { log } from 'node:console';
 
 // ============================================================================
 // 1. STRICT PRISMA INPUT CONTRACT MATCHING USER DATABASE MODELS
 // ============================================================================
 
+export interface BookingLineItemWithExperience {
+    id: string;
+    bookingId: string;
+    itemType: string;
+    title: string;
+    description?: string | null;
+    quantity: number;
+    unitPrice: number;
+    totalPrice?: number | null;
+    currency: string;
+    scheduledDate?: Date | null;
+    scheduledTime?: Date | null;
+    durationMinutes?: number | null;
+    experienceId?: string | null;
+    experience?: {
+        id: string;
+        sanctuaryId: string;
+        slug: string;
+        title: string;
+        category: string;
+        tagline: string;
+        durationMinutes: number;
+        pricePerPerson: number;
+        currency: string;
+        maxPartySize: number;
+        mediaData: unknown;
+        narrative: unknown;
+        scheduleData: unknown;
+    } | null;
+}
+
+export interface SanctuaryDiningVenue {
+    id: string;
+    name: string;
+    cuisineType: string;
+    michelinStars?: number | null;
+    hours: string;
+    dressCode?: string;
+    mediaData?: unknown;
+}
+
 export interface BookingWithExperienceConfirmationRelations {
     id: string;
     bookingReference: string;
+    bookingType?: string;
     userId?: string | null;
+    user?: {
+        sovereignTier?: string | null;
+    } | null;
     sanctuaryId: string;
     accommodationId: string;
     roomUnitId?: string | null;
@@ -99,46 +145,10 @@ export interface BookingWithExperienceConfirmationRelations {
         contactEmail: string;
         mediaData: unknown;
         arrivalGuide?: unknown;
-        diningVenues?: Array<{
-            id: string;
-            name: string;
-            cuisineType: string;
-            michelinStars?: number | null;
-            hours: string;
-            dressCode?: string;
-        }>;
+        diningVenues?: SanctuaryDiningVenue[];
     };
 
-    lineItems?: Array<{
-        id: string;
-        bookingId: string;
-        itemType: string;
-        title: string;
-        description?: string | null;
-        quantity: number;
-        unitPrice: number;
-        totalPrice?: number | null;
-        currency: string;
-        scheduledDate?: Date | null;
-        scheduledTime?: Date | null;
-        durationMinutes?: number | null;
-        experienceId?: string | null;
-        experience?: {
-            id: string;
-            sanctuaryId: string;
-            slug: string;
-            title: string;
-            category: string;
-            tagline: string;
-            durationMinutes: number;
-            pricePerPerson: number;
-            currency: string;
-            maxPartySize: number;
-            mediaData: unknown;
-            narrative: unknown;
-            scheduleData: unknown;
-        } | null;
-    }>;
+    lineItems?: BookingLineItemWithExperience[];
 
     folio?: {
         id: string;
@@ -153,9 +163,39 @@ export interface BookingWithExperienceConfirmationRelations {
     } | null;
 }
 
+export interface ExtendedExperienceConfirmationPageData extends ExperienceConfirmationPageData {
+    boardingPasses: NauticalBoardingPassData[];
+}
+
 // ============================================================================
-// 2. FORMATTING & CRYPTOGRAPHIC HELPERS
+// 2. FORMATTING & MATCHING HELPERS
 // ============================================================================
+
+function extractImageUrl(mediaData: unknown, fallback = ''): string {
+    if (!mediaData || typeof mediaData !== 'object') {
+        return fallback;
+    }
+
+    const record = mediaData as Record<string, unknown>;
+    const candidateKeys = [
+        'heroImage',
+        'hero',
+        'cardImage',
+        'image',
+        'imageUrl',
+        'galleryPrimary',
+        'url',
+    ];
+
+    for (let i = 0; i < candidateKeys.length; i++) {
+        const val = record[candidateKeys[i]];
+        if (typeof val === 'string' && val.trim().length > 0) {
+            return val.trim();
+        }
+    }
+
+    return fallback;
+}
 
 function formatCoordinates(lat: number, lng: number): string {
     const latDir = lat >= 0 ? 'N' : 'S';
@@ -163,22 +203,37 @@ function formatCoordinates(lat: number, lng: number): string {
     return `${Math.abs(lat).toFixed(4)}°${latDir} ${Math.abs(lng).toFixed(4)}°${lngDir}`;
 }
 
-function formatDateDisplay(date: Date): string {
-    return date.toLocaleDateString('en-US', {
-        weekday: 'long',
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-    });
+function formatDateDisplay(date: Date, timeZone?: string): string {
+    try {
+        return date.toLocaleDateString('en-US', {
+            weekday: 'long',
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+            ...(timeZone ? { timeZone } : {}),
+        });
+    } catch {
+        return date.toLocaleDateString('en-US', {
+            weekday: 'long',
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+        });
+    }
 }
 
-function formatTimeString(date?: Date | null, fallback = '08:30 AM'): string {
+function formatTimeString(
+    date?: Date | null,
+    fallback = '09:00 AM',
+    timeZone?: string
+): string {
     if (!date) return fallback;
     try {
         return date.toLocaleTimeString('en-US', {
             hour: '2-digit',
             minute: '2-digit',
             hour12: true,
+            ...(timeZone ? { timeZone } : {}),
         });
     } catch {
         return fallback;
@@ -186,7 +241,7 @@ function formatTimeString(date?: Date | null, fallback = '08:30 AM'): string {
 }
 
 function formatCurrencyAmount(amount: number, currency = 'EUR'): string {
-    const symbols: Record<string, string> = CURRENCY_SYMBOLS
+    const symbols: Record<string, string> = CURRENCY_SYMBOLS;
     const symbol = symbols[currency.toUpperCase()] || `${currency.toUpperCase()} `;
     return `${symbol}${amount.toLocaleString('en-US', {
         minimumFractionDigits: 2,
@@ -197,25 +252,49 @@ function formatCurrencyAmount(amount: number, currency = 'EUR'): string {
 function buildSha256LedgerHash(
     bookingReference: string,
     patronName: string,
-    bookingType: ConfirmationBookingType
+    bookingType: ConfirmationBookingType,
+    itemId = ''
 ): string {
-    const prefix = bookingType === 'DINING_RESERVATION' ? 'AURELIA-GASTRONOMY' : 'AURELIA-MARITIME';
+    const prefix =
+        bookingType === 'DINING_RESERVATION' ? 'AURELIA-GASTRONOMY' : 'AURELIA-EXPERIENCE';
     return createHash('sha256')
-        .update(`${prefix}:${bookingReference}:${patronName}`)
+        .update(`${prefix}:${bookingReference}:${patronName}:${itemId}`)
         .digest('hex');
 }
 
-function resolveBookingType(
-    booking: BookingWithExperienceConfirmationRelations
-): ConfirmationBookingType {
-    const hasDiningLineItem = booking.lineItems?.some(function (item) {
-        return item.itemType === 'DINING_RESERVATION';
-    });
-
-    if (hasDiningLineItem || booking.bookingReference.toUpperCase().includes('AUR-DIN-')) {
-        return 'DINING_RESERVATION';
+function findMatchingDiningVenue(
+    venues: SanctuaryDiningVenue[] | undefined,
+    lineItemTitle?: string | null
+): SanctuaryDiningVenue | undefined {
+    if (!venues || venues.length === 0 || !lineItemTitle) {
+        return undefined;
     }
 
+    const normalizedTitle = lineItemTitle.trim().toLowerCase();
+
+    // 1. Exact case-insensitive match
+    const exact = venues.find(function (v) {
+        return v.name.trim().toLowerCase() === normalizedTitle;
+    });
+    if (exact) return exact;
+
+    // 2. Substring / partial match (handles "The Engadin Stube" vs "Engadin Stube" or "Engadin Stube — Dinner")
+    return venues.find(function (v) {
+        const venueName = v.name.trim().toLowerCase();
+        return normalizedTitle.includes(venueName) || venueName.includes(normalizedTitle);
+    });
+}
+
+function resolveLineItemBookingType(
+    item: BookingLineItemWithExperience | undefined,
+    bookingReference: string
+): ConfirmationBookingType {
+    if (item?.itemType === 'DINING_RESERVATION') {
+        return 'DINING_RESERVATION';
+    }
+    if (!item && bookingReference.toUpperCase().includes('AUR-DIN-')) {
+        return 'DINING_RESERVATION';
+    }
     return 'EXPERIENCE';
 }
 
@@ -233,11 +312,33 @@ function resolveSettlementMode(
         );
     });
 
-    if (hasFolioInscription || booking.numberOfNights > 0 || Boolean(booking.roomUnitId)) {
+    if (hasFolioInscription || booking.folio?.paymentMethodType === 'FOLIO_CHARGE') {
         return 'LINKED_FOLIO';
     }
 
     return 'STANDALONE';
+}
+
+function isMaritimeExperience(
+    category?: string | null,
+    title?: string | null
+): boolean {
+    const text = `${category || ''} ${title || ''}`.toLowerCase();
+    return (
+        text.includes('maritime') ||
+        text.includes('nautical') ||
+        text.includes('yacht') ||
+        text.includes('riva') ||
+        text.includes('boat') ||
+        text.includes('sail')
+    );
+}
+
+function getTierDiscountPercent(tier?: string | null): number {
+    if (tier === 'IMPERIAL_HONORARY') return 20;
+    if (tier === 'SOVEREIGN_KEY') return 15;
+    if (tier === 'EXPLORER') return 10;
+    return 0;
 }
 
 // ============================================================================
@@ -246,82 +347,71 @@ function resolveSettlementMode(
 
 export function mapBookingToExperienceConfirmation(
     booking: BookingWithExperienceConfirmationRelations
-): ExperienceConfirmationPageData {
-    // 1. Resolve Booking Type & Settlement Mode
-    const bookingType = resolveBookingType(booking);
+): ExtendedExperienceConfirmationPageData {
     const settlementMode = resolveSettlementMode(booking);
-    const isDining = bookingType === 'DINING_RESERVATION';
     const isLinkedFolio = settlementMode === 'LINKED_FOLIO';
+    const sanctuaryTimeZone = booking.sanctuary.timezone || undefined;
 
-    // 2. Resolve Patron Identity directly from Booking fields
+    // 1. Resolve Patron Identity
     const title = booking.guestTitle ? `${booking.guestTitle.trim()} ` : '';
     const firstName = booking.guestFirstName?.trim() || 'Esteemed';
     const lastName = booking.guestLastName?.trim() || 'Patron';
     const patronName = `${title}${firstName} ${lastName}`.trim();
 
-    // 3. Identify the primary Experience or Dining line item
-    const primaryLineItem =
-        booking.lineItems?.find(function (item) {
-            return (
-                item.itemType === 'DINING_RESERVATION' ||
-                item.itemType === 'EXPERIENCE' ||
-                Boolean(item.experience)
-            );
-        }) || booking.lineItems?.[0];
+    // 2. Separate primary Experience & Dining line items from provisional add-on items
+    const allLineItems = booking.lineItems || [];
 
-    const experience = primaryLineItem?.experience;
-    const expMedia = (experience?.mediaData as Record<string, string> | null) || {};
-    const expSchedule = (experience?.scheduleData as Record<string, string> | null) || {};
-    const sanctuaryMedia = (booking.sanctuary.mediaData as Record<string, string> | null) || {};
+    const activityLineItems = allLineItems.filter(function (item) {
+        return (
+            item.itemType === 'DINING_RESERVATION' ||
+            (item.itemType === 'EXPERIENCE' && Boolean(item.experienceId || item.experience))
+        );
+    });
 
-    // 4. Resolve Suite & Room Designation
-    const suiteName = booking.accommodationCategory?.name || 'Sanctuary Ocean Suite';
-    const suiteLabel = booking.roomUnit?.unitCode
-        ? `Suite ${booking.roomUnit.unitCode}`
-        : isLinkedFolio
-        ? suiteName
-        : 'Standalone Patron Pass';
+    const resolvedActivityItems =
+        activityLineItems.length > 0
+            ? activityLineItems
+            : allLineItems.slice(0, 1);
 
-    // 5. Resolve Timing & Departure / Seating
-    const departureTime =
-        expSchedule.departureTime ||
-        formatTimeString(primaryLineItem?.scheduledTime, isDining ? '07:30 PM' : '08:30 AM');
-    const scheduledDateObj =
-        primaryLineItem?.scheduledDate ||
-        primaryLineItem?.scheduledTime ||
-        booking.checkInDate;
-    const departureDateDisplay = formatDateDisplay(new Date(scheduledDateObj));
-
-    // 6. Course / Venue Title and Narrative Description
-    const primaryDiningVenue = booking.sanctuary.diningVenues?.[0];
-    const courseTitle = isDining
-        ? primaryLineItem?.title || primaryDiningVenue?.name || 'Ristorante Il Belvedere'
-        : experience?.title ||
-          primaryLineItem?.title ||
-          'Private Riva Aquarama Faraglioni & Capri Maritime Expedition';
-
-    const courseDescription = isDining
-        ? primaryLineItem?.description ||
-          `Michelin-curated tasting table at ${booking.sanctuary.name} with sommelier wine pairing and bespoke dietary staging.`
-        : experience?.tagline ||
-          primaryLineItem?.description ||
-          'Circumnavigating the Li Galli archipelago and Faraglioni spires with secluded cove anchoring, coastal grotto passages, and bespoke deep Tyrrhenian swim intervals.';
-
-    // 7. Total Party Size
-    const totalGuests = Math.max(
-        booking.adultsCount + booking.childrenCount,
-        primaryLineItem?.quantity || 1
+    const activityIds = new Set(
+        resolvedActivityItems.map(function (item) {
+            return item.id;
+        })
     );
+    const addonLineItems = allLineItems.filter(function (item) {
+        return !activityIds.has(item.id);
+    });
 
-    // 8. Balance Due and Settlement Modality
-    const balanceDue = booking.grandTotal;
-    const balanceDueDisplay = formatCurrencyAmount(balanceDue, booking.currency);
-    const isSettled = balanceDue <= 0.01;
-    const balanceStatus = isLinkedFolio
-        ? 'Inscribed to Stay Folio'
-        : isSettled
-        ? 'Fully Attested'
-        : 'Payable on Arrival';
+    const addonsSummary =
+        addonLineItems.length > 0
+            ? addonLineItems
+                  .map(function (a) {
+                      return `${a.title} (×${a.quantity})`;
+                  })
+                  .join(', ')
+            : '';
+
+    const addonsTotal = addonLineItems.filter(addon => addon.itemType !== 'ROOM_STAY').reduce(function (sum, a) {
+        return sum + (typeof a.totalPrice === 'number' ? a.totalPrice : a.unitPrice * a.quantity);
+    }, 0);
+
+    const primaryLineItem = resolvedActivityItems[0];
+    const primaryBookingType = resolveLineItemBookingType(
+        primaryLineItem,
+        booking.bookingReference
+    );
+    const isPrimaryDining = primaryBookingType === 'DINING_RESERVATION';
+
+    const sanctuaryMedia = (booking.sanctuary.mediaData as Record<string, string> | null) || {};
+    const sanctuaryFallbackImage = extractImageUrl(booking.sanctuary.mediaData);
+
+    // 3. Resolve Suite & Room Designation
+    const suiteName = booking.accommodationCategory?.name || 'Sanctuary Suite';
+    const suiteLabel = isLinkedFolio
+        ? booking.roomUnit?.unitCode
+            ? `Suite ${booking.roomUnit.unitCode}`
+            : suiteName
+        : 'Standalone Patron Pass';
 
     const paymentMethodLabel = booking.folio?.paymentMethodType
         ? booking.folio.paymentMethodType.replace(/_/g, ' ')
@@ -331,238 +421,355 @@ export function mapBookingToExperienceConfirmation(
         ? `Inscribed to Master Residence Folio — ${suiteLabel}`
         : `${paymentMethodLabel} Guarantee • Standalone Ratification`;
 
-    // 9. Cryptographic QR and Hash Payloads
-    const qrPrefix = isDining ? 'DIN' : 'MARITIME';
-    const qrProtocolPayload =
-        booking.qrCodeData ||
-        `AURELIA://${qrPrefix}/${booking.bookingReference}/${firstName}-${lastName}`
-            .toUpperCase()
-            .replace(/\s+/g, '-');
-    const sha256Hash = buildSha256LedgerHash(booking.bookingReference, patronName, bookingType);
+    // 4. Build a dedicated Boarding Pass Docket for EVERY primary experience / dining line item
+    const itemsToMap: Array<BookingLineItemWithExperience | undefined> =
+        resolvedActivityItems.length > 0 ? resolvedActivityItems : [primaryLineItem];
 
-    // 10. Assembled Hero Data
+    const linkedDiscountPercent = isLinkedFolio
+        ? getTierDiscountPercent(booking.user?.sovereignTier)
+        : 0;
+
+    const boardingPasses: NauticalBoardingPassData[] = itemsToMap.map(function (item, index) {
+        const itemType = resolveLineItemBookingType(item, booking.bookingReference);
+        const isDining = itemType === 'DINING_RESERVATION';
+        const experience = item?.experience;
+        const isMaritime =
+            !isDining &&
+            isMaritimeExperience(experience?.category, experience?.title || item?.title);
+
+        const expSchedule = (experience?.scheduleData as Record<string, string> | null) || {};
+
+        const matchedVenue = isDining
+            ? findMatchingDiningVenue(booking.sanctuary.diningVenues, item?.title)
+            : undefined;
+
+        const itemTitle = isDining
+            ? item?.title || matchedVenue?.name || `${booking.sanctuary.name} Dining`
+            : experience?.title || item?.title || `${booking.sanctuary.name} Experience`;
+
+        const itemDescription = isDining
+            ? item?.description ||
+              `${matchedVenue?.cuisineType || 'Curated gastronomy'} at ${booking.sanctuary.name}.`
+            : experience?.tagline ||
+              item?.description ||
+              booking.sanctuary.tagline ||
+              `Curated sanctuary encounter at ${booking.sanctuary.name}.`;
+
+        const totalGuests = Math.max(
+            item?.quantity || booking.adultsCount + booking.childrenCount,
+            1
+        );
+
+        const baseItemAmount =
+            typeof item?.totalPrice === 'number'
+                ? item.totalPrice
+                : typeof item?.unitPrice === 'number'
+                ? item.unitPrice * totalGuests
+                : booking.grandTotal;
+
+        const grossItemAmount = baseItemAmount + (index === 0 ? addonsTotal : 0);
+        const itemAmount =
+            linkedDiscountPercent > 0
+                ? Math.max(0, grossItemAmount * (1 - linkedDiscountPercent / 100))
+                : grossItemAmount;
+
+        const balanceDueDisplay = formatCurrencyAmount(
+            itemAmount,
+            item?.currency || booking.currency
+        );
+
+        const isSettled = itemAmount <= 0.01;
+        const balanceStatus = isLinkedFolio
+            ? 'Inscribed to Stay Folio'
+            : isSettled
+            ? 'Fully Attested'
+            : 'Payable on Arrival';
+
+        const provisionsText = [
+            booking.dietaryAndCellarNuances || booking.specialRequests,
+            index === 0 && addonsSummary ? `Provisions: ${addonsSummary}` : '',
+        ]
+            .filter(Boolean)
+            .join(' • ');
+
+        const qrPrefix = isDining ? 'DIN' : isMaritime ? 'MARITIME' : 'EXP';
+        const qrProtocolPayload =
+            (index === 0 && booking.qrCodeData) ||
+            `AURELIA://${qrPrefix}/${booking.bookingReference}/${firstName}-${lastName}`
+                .toUpperCase()
+                .replace(/\s+/g, '-');
+
+        const sha256Hash = buildSha256LedgerHash(
+            booking.bookingReference,
+            patronName,
+            itemType,
+            item?.id || String(index)
+        );
+
+        const itemImageUrl = isDining
+            ? extractImageUrl(matchedVenue?.mediaData, sanctuaryFallbackImage)
+            : extractImageUrl(experience?.mediaData, sanctuaryFallbackImage);
+
+        return {
+            lineItemId: item?.id,
+            bookingType: itemType,
+            settlementMode,
+            formCode: isDining ? 'FORM GAS-402' : isMaritime ? 'FORM NAV-26B' : 'FORM EXP-108',
+            patronName,
+            patronResidence: isLinkedFolio
+                ? `Folio Sovereign Resident — ${booking.sanctuary.name} • ${suiteLabel}`
+                : `Sovereign Guest — ${booking.sanctuary.name}`,
+            charterTierLabel: isDining
+                ? 'PRIVATE SOMMELIER TABLE'
+                : isMaritime
+                ? 'PRIVATE MARITIME CHARTER'
+                : 'PRIVATE SANCTUARY ENCOUNTER',
+            courseTitle: itemTitle,
+            courseDescription: itemDescription,
+            vesselManifest: isDining
+                ? {
+                      title: itemTitle,
+                      specs: matchedVenue?.dressCode
+                          ? `Dress Code: ${matchedVenue.dressCode} • ${matchedVenue.hours}`
+                          : `${matchedVenue?.cuisineType || 'Fine Dining'} • ${booking.sanctuary.name}`,
+                  }
+                : {
+                      title: expSchedule.vesselFullName || itemTitle,
+                      specs:
+                          expSchedule.vesselSpecs ||
+                          `${booking.sanctuary.name} • ${booking.sanctuary.city}`,
+                  },
+            partyCapacity: {
+                countDisplay: `${totalGuests} ${
+                    isDining
+                        ? totalGuests === 1
+                            ? 'Cover'
+                            : 'Covers'
+                        : totalGuests === 1
+                        ? 'Guest'
+                        : 'Guests'
+                } ${isDining ? 'Reserved' : 'Confirmed'}`,
+                detail: `${patronName} & Accompanied Party`,
+            },
+            cellarProvisions: {
+                title: isDining ? 'Dietary & Cellar Notes' : 'Bespoke Provisions',
+                detail: provisionsText || 'Standard sanctuary hospitality staging',
+            },
+            subseaEquipment: isDining
+                ? {
+                      title: 'Salon Staging',
+                      detail: matchedVenue?.dressCode
+                          ? `Attire: ${matchedVenue.dressCode}`
+                          : 'Confirmed table seating & sommelier service',
+                  }
+                : {
+                      title: 'Session Preparation',
+                      detail: experience?.durationMinutes
+                          ? `Estimated duration: ${experience.durationMinutes} minutes`
+                          : 'All specialist equipment & concierge staging included',
+                  },
+            settlementModality,
+            balanceDueDisplay,
+            balanceStatus,
+            qrProtocolPayload,
+            sha256Hash,
+            charterImageUrl: itemImageUrl,
+            charterImageCaption: `${itemTitle} • ${booking.sanctuary.name}, ${booking.sanctuary.city}.`,
+            fleetUnitLabel: booking.sanctuary.code,
+        };
+    });
+
+    const primaryPass = boardingPasses[0];
+
+    // 5. Resolve Primary Timing for Hero & Logistics
+    const primaryExp = primaryLineItem?.experience;
+    const primaryExpSchedule = (primaryExp?.scheduleData as Record<string, string> | null) || {};
+    const isPrimaryMaritime =
+        !isPrimaryDining &&
+        isMaritimeExperience(primaryExp?.category, primaryExp?.title || primaryLineItem?.title);
+
+    const primaryMatchedVenue = isPrimaryDining
+        ? findMatchingDiningVenue(booking.sanctuary.diningVenues, primaryLineItem?.title)
+        : undefined;
+
+    const departureTime = primaryLineItem?.scheduledTime
+        ? formatTimeString(
+              new Date(primaryLineItem.scheduledTime),
+              isPrimaryDining ? '07:30 PM' : '09:00 AM',
+              sanctuaryTimeZone
+          )
+        : primaryExpSchedule.departureTime || (isPrimaryDining ? '07:30 PM' : '09:00 AM');
+
+    const scheduledDateObj =
+        primaryLineItem?.scheduledDate ||
+        primaryLineItem?.scheduledTime ||
+        booking.checkInDate;
+    const departureDateDisplay = formatDateDisplay(new Date(scheduledDateObj), sanctuaryTimeZone);
+
+    const totalBalanceDisplay = formatCurrencyAmount(booking.grandTotal, booking.currency);
+    const isTotalSettled = booking.grandTotal <= 0.01;
+    const hasMultipleItems = boardingPasses.length > 1;
+
+    const heroImageUrl = isPrimaryDining
+        ? extractImageUrl(primaryMatchedVenue?.mediaData, sanctuaryFallbackImage)
+        : extractImageUrl(primaryExp?.mediaData, sanctuaryFallbackImage);
+
+    // 6. Assembled Hero Data
     const hero: ExperienceConfirmationHeroData = {
-        bookingType,
+        bookingType: primaryBookingType,
         settlementMode,
         referenceCode: booking.bookingReference,
-        statusBadge: isDining
+        statusBadge: isPrimaryDining
             ? 'ATTESTED • TABLE RESERVATION CONFIRMED'
-            : booking.status === 'CONFIRMED' || isSettled
-            ? 'ATTESTED • PRIVATE CHARTER CONFIRMED'
-            : 'RECORDED • HARBOR RATIFICATION PENDING',
+            : booking.status === 'CONFIRMED' || isTotalSettled
+            ? isPrimaryMaritime
+                ? 'ATTESTED • PRIVATE CHARTER CONFIRMED'
+                : 'ATTESTED • EXPERIENCE CONFIRMED'
+            : 'RECORDED • RATIFICATION PENDING',
         verificationLabel: isLinkedFolio
             ? 'Residence Ledger Inscription Verified'
             : 'Standalone Sovereign Guarantee Verified',
-        eyebrow: isDining
+        eyebrow: hasMultipleItems
+            ? `OFFICIAL SANCTUARY ITINERARY • ${boardingPasses.length} INSCRIBED RESERVATIONS`
+            : isPrimaryDining
             ? 'OFFICIAL GASTRONOMIC TABLE INSCRIPTION & PASS'
-            : 'OFFICIAL MARITIME RATIFICATION & BOARDING PASS',
-        headline: isDining ? 'Table Inscribed & Confirmed' : 'Expedition Inscribed & Confirmed',
-        summaryText: isDining
-            ? `Your table reservation at ${courseTitle} (${booking.sanctuary.name}) has been ratified for ${patronName}. Sommelier cellar staging and bespoke dietary directives are active.`
-            : `Your maritime passage aboard the bespoke 1971 Riva Aquarama charter at ${booking.sanctuary.name} has been ratified for ${patronName}. Vessel fuel telemetry, vintage reserves, and private pontoon clearances are active.`,
-        heroImageUrl:
-            expMedia.heroImage ||
-            sanctuaryMedia.heroImage ||
-            sanctuaryMedia.hero ||
-            '/images/positano-cliffside.jpg',
-        vesselRegistered: isDining
+            : isPrimaryMaritime
+            ? 'OFFICIAL MARITIME RATIFICATION & BOARDING PASS'
+            : 'OFFICIAL SANCTUARY EXPERIENCE PASS',
+        headline: hasMultipleItems
+            ? 'Itinerary Inscribed & Confirmed'
+            : isPrimaryDining
+            ? 'Table Inscribed & Confirmed'
+            : 'Encounter Inscribed & Confirmed',
+        summaryText: hasMultipleItems
+            ? `Your ${boardingPasses.length} curated reservations at ${booking.sanctuary.name} have been ratified for ${patronName}.`
+            : isPrimaryDining
+            ? `Your table reservation at ${primaryPass.courseTitle} (${booking.sanctuary.name}) has been ratified for ${patronName}.`
+            : `Your reservation for ${primaryPass.courseTitle} at ${booking.sanctuary.name} has been ratified for ${patronName}.`,
+        heroImageUrl,
+        vesselRegistered: isPrimaryDining
             ? {
-                  title: courseTitle,
-                  subtitle: primaryDiningVenue?.cuisineType || 'Michelin Tasting Salon',
+                  title: primaryPass.courseTitle,
+                  subtitle: primaryMatchedVenue?.cuisineType || 'Gastronomic Salon',
               }
             : {
-                  title: expSchedule.vesselName || 'Riva Aquarama',
-                  subtitle: expSchedule.vesselEdition || '1971 Special edition',
+                  title: primaryExpSchedule.vesselName || primaryPass.courseTitle,
+                  subtitle:
+                      primaryExpSchedule.vesselEdition ||
+                      primaryExp?.category ||
+                      booking.sanctuary.name,
               },
         departureTide: {
             time: departureTime,
             dateDisplay: departureDateDisplay,
         },
-        embarkation: isDining
+        embarkation: isPrimaryDining
             ? {
-                  location: 'Cliffside Terrace',
-                  detail: `${booking.sanctuary.name} • Main Salon`,
+                  location: primaryPass.courseTitle,
+                  detail: `${booking.sanctuary.name} • ${booking.sanctuary.city}`,
               }
             : {
-                  location: expSchedule.embarkationLocation || 'Berth 01 Pontoon',
-                  detail: `${suiteLabel} Private Cliff Lift`,
+                  location:
+                      primaryExpSchedule.embarkationLocation ||
+                      `${booking.sanctuary.name} Concierge`,
+                  detail: isLinkedFolio
+                      ? `${suiteLabel} Liaison`
+                      : `${booking.sanctuary.city} Arrival Desk`,
               },
         sovereignFolio: {
             suiteLabel,
             settlementNote: isLinkedFolio
                 ? 'Inscribed to Room Folio'
-                : isSettled
+                : isTotalSettled
                 ? 'Master Account Settled'
-                : `${balanceDueDisplay} on Arrival`,
+                : `${totalBalanceDisplay} on Arrival`,
         },
     };
 
-    // 11. Assembled Nautical / Dining Boarding Pass Data
-    const boardingPass: NauticalBoardingPassData = {
-        bookingType,
-        settlementMode,
-        formCode: isDining ? 'FORM GAS-402' : 'FORM NAV-26B',
-        patronName,
-        patronResidence: isLinkedFolio
-            ? `Folio Sovereign Resident — ${booking.sanctuary.name} • ${suiteLabel}`
-            : `Sovereign Guest — ${booking.sanctuary.name}`,
-        charterTierLabel: isDining
-            ? 'PRIVATE SOMMELIER TABLE'
-            : totalGuests <= 2
-            ? 'SOLO SOLE-USE VESSEL'
-            : 'PRIVATE CHARTER SQUADRON',
-        courseTitle,
-        courseDescription,
-        vesselManifest: isDining
-            ? {
-                  title: courseTitle,
-                  specs: primaryDiningVenue?.dressCode
-                      ? `Dress Code: ${primaryDiningVenue.dressCode} • Chef's Tasting Salon`
-                      : 'Cliffside Tasting Salon • Panoramic Sea Horizon',
-              }
-            : {
-                  title: expSchedule.vesselFullName || '1971 Riva Aquarama Special',
-                  specs: 'Twin 350hp V8 Thermo-Acoustic Hull • Polished Teak Deck',
-              },
-        partyCapacity: {
-            countDisplay: `${totalGuests} ${
-                isDining
-                    ? totalGuests === 1
-                        ? 'Cover'
-                        : 'Covers'
-                    : totalGuests === 1
-                    ? 'Guest'
-                    : 'Guests'
-            } ${isDining ? 'Reserved' : 'Aboard'}`,
-            detail: `${patronName} & Accompanied Party • ${isDining ? 'Private Table' : 'Private Charter'}`,
-        },
-        cellarProvisions: {
-            title: isDining ? 'Sommelier Vintage Pairing' : 'Dom Pérignon Vintage Cellar',
-            detail:
-                booking.dietaryAndCellarNuances ||
-                (isDining
-                    ? 'Curated Grand Cru cellar flight, artisan sourdough, and coastal Amalfi citrus infusions'
-                    : 'Oscietra Royal Caviar service, chilled Amalfi lemons, crystal stemware'),
-        },
-        subseaEquipment: isDining
-            ? {
-                  title: 'Maître D’ Table Staging',
-                  detail: 'Hand-pressed Belgian linen, Riedel crystal stemware, private terrace heating',
-              }
-            : {
-                  title: 'Custom Hydrodynamic Sets',
-                  detail: 'Italian ergonomic masks, microfiber toweling, Seabob propulsion assist',
-              },
-        settlementModality,
-        balanceDueDisplay,
-        balanceStatus,
-        qrProtocolPayload,
-        sha256Hash,
-        charterImageUrl:
-            expMedia.galleryPrimary ||
-            expMedia.cardImage ||
-            '/images/riva-charter.jpg',
-        charterImageCaption: isDining
-            ? `Reserved at ${courseTitle} overlooking the ${booking.sanctuary.city} coastline.`
-            : 'Customary stops include the emerald depths of Marina Piccola & Grotta Bianca.',
-        fleetUnitLabel: isDining ? 'Salon Table #04' : 'Archival Fleet Unit #41',
-    };
-
-    // 12. Assembled Harbor / Dining Logistics and Host Rail Data
-    const assignedCaptain = booking.assignedMajordomo;
+    // 7. Assembled Host & Arrival Logistics Rail Data
+    const assignedMajordomo = booking.assignedMajordomo;
     const coordinates = formatCoordinates(booking.sanctuary.latitude, booking.sanctuary.longitude);
 
     const logistics: HarborLogisticsData = {
-        bookingType,
+        bookingType: primaryBookingType,
         captain: {
-            name:
-                assignedCaptain?.name ||
-                (isDining ? 'Roberto Donati' : 'Capitano Lorenzo Esposito'),
+            name: assignedMajordomo?.name || `${booking.sanctuary.name} Concierge Desk`,
             title:
-                assignedCaptain?.roleTag ||
-                (isDining
-                    ? `Head Sommelier & Maître D’ • ${booking.sanctuary.city}`
-                    : `Master Mariner • ${booking.sanctuary.city} Fleet (14 yrs)`),
-            assistedBy: isDining
-                ? 'Assisted by Executive Chef Matteo Conti'
-                : 'Assisted by Head Sommelier Roberto Donati',
-            avatarUrl: assignedCaptain?.avatarUrl || '/images/captain-esposito.jpg',
-            radioChannel: isDining ? 'MAÎTRE D’ DESK EXT. 402' : 'VHF CH 72 ACTIVE',
-            standbyReadiness: isDining
-                ? `Table Staged 15m Prior to ${departureTime}`
-                : 'Vessel Engine Warm at 08:00 AM',
+                assignedMajordomo?.roleTag ||
+                (isPrimaryDining
+                    ? `Maître D’ & Dining Liaison • ${booking.sanctuary.city}`
+                    : isPrimaryMaritime
+                    ? `Harbor & Maritime Liaison • ${booking.sanctuary.city}`
+                    : `24-Hour Residence Liaison • ${booking.sanctuary.city}`),
+            assistedBy: assignedMajordomo
+                ? `Sanctuary: ${booking.sanctuary.name}`
+                : booking.sanctuary.contactEmail,
+            avatarUrl: assignedMajordomo?.avatarUrl || '',
+            radioChannel: isPrimaryMaritime ? 'VHF CH 72 ACTIVE' : 'CONCIERGE DESK ACTIVE',
+            standbyReadiness: `Staged 15m Prior to ${departureTime}`,
             harborPhone:
-                assignedCaptain?.directPhoneDisplay ||
-                assignedCaptain?.contactPhone ||
-                booking.sanctuary.contactPhone ||
-                '+39 089 875 111',
+                assignedMajordomo?.directPhoneDisplay ||
+                assignedMajordomo?.contactPhone ||
+                booking.sanctuary.contactPhone,
         },
         embarkationProtocol: {
-            berthLabel: isDining ? 'SALON 01' : 'BERTH 01',
+            berthLabel: isPrimaryDining ? 'SALON' : isPrimaryMaritime ? 'BERTH 01' : 'ARRIVAL',
             coordinates,
-            mapImageUrl: '/images/positano-pontoon-map.jpg',
-            mooringTag: isDining ? 'CLIFFSIDE TERRACE SALON' : 'PONTOON PRIVATE MOORING',
-            steps: isDining
-                ? [
-                      {
-                          id: 'step-arrival',
-                          timeOrTag: `${departureTime} Salon Reception`,
-                          description: `Private escort from ${suiteLabel} to ${courseTitle} cliffside terrace.`,
-                      },
-                      {
-                          id: 'step-cellar',
-                          timeOrTag: 'Pre-Staged Aperitivo',
-                          description:
-                              'Chilled Franciacorta welcome pour and bespoke dietary preferences briefed with the kitchen.',
-                      },
-                  ]
-                : [
-                      {
-                          id: 'step-departure',
-                          timeOrTag: '08:15 AM Suite Departure',
-                          description: `Direct golf cart buggy transit from ${suiteLabel} cliffside lift directly down to private pontoon deck.`,
-                      },
-                      {
-                          id: 'step-attire',
-                          timeOrTag: 'Bespoke Attire Service',
-                          description:
-                              'Loro Piana cashmere maritime throws, polarized sunglasses cleaning, and hand-stitched deck loafers waiting aboard.',
-                      },
-                  ],
+            mapImageUrl: sanctuaryMedia.mapImage || sanctuaryFallbackImage,
+            mooringTag: isPrimaryDining
+                ? `${booking.sanctuary.city.toUpperCase()} SALON`
+                : isPrimaryMaritime
+                ? `${booking.sanctuary.city.toUpperCase()} HARBOR`
+                : `${booking.sanctuary.city.toUpperCase()} SANCTUARY`,
+            steps: [
+                {
+                    id: 'step-arrival',
+                    timeOrTag: `${departureTime} Check-In`,
+                    description: isLinkedFolio
+                        ? `Private escort from ${suiteLabel} to ${primaryPass.courseTitle}.`
+                        : `Present this QR pass at the ${booking.sanctuary.name} Concierge Desk 15 minutes prior.`,
+                },
+                {
+                    id: 'step-staging',
+                    timeOrTag: 'Bespoke Preparation',
+                    description:
+                        booking.dietaryAndCellarNuances ||
+                        booking.specialRequests ||
+                        `Your ${isPrimaryDining ? 'table' : 'session'} and preferences are pre-staged by the sanctuary team.`,
+                },
+            ],
         },
-        ...(isDining
-            ? {}
-            : {
+        ...(isPrimaryMaritime
+            ? {
                   swellTelemetry: {
                       statusBadge: 'CLEARED FOR CRUISE',
                       waveSwell: '0.4 m',
                       waveNote: 'Calm Waters',
                       windVector: '6 kts',
-                      windNote: 'Onshore SE',
+                      windNote: 'Light Breeze',
                       seaTemp: '22°C',
                       seaNote: 'High Clarity',
-                      peakSlackTime: 'PEAK SLACK 09:15',
-                      departureMarkerLabel: '08:30 DEPARTURE',
+                      peakSlackTime: 'OPTIMAL WINDOW',
+                      departureMarkerLabel: `${departureTime} DEPARTURE`,
                   },
-              }),
-        passageContinuity: isDining
-            ? {
-                  title: 'Post-Dinner Digestif & Terrace Lounge',
-                  description: `Continue the evening at ${booking.sanctuary.name} with rare Amaro reserves and stargazing on the private loggia.`,
-                  menuHref: `/experiences?sanctuary=${booking.sanctuary.slug}`,
               }
-            : {
-                  title: 'Post-Charter Cliffside Luncheon',
-                  description: `Reserved at ${primaryDiningVenue?.name || 'Ristorante Il Belvedere'} cliffside terrace at 13:00 following disembarkation. Table 04 overlooking the Faraglioni horizon with sommelier wine pairing pre-staged.`,
-                  menuHref: `/experiences?sanctuary=${booking.sanctuary.slug}`,
-              },
+            : {}),
+        passageContinuity: {
+            title: primaryMatchedVenue
+                ? `Dining at ${primaryMatchedVenue.name}`
+                : `Explore ${booking.sanctuary.name}`,
+            description: `Discover additional curated experiences and dining at ${booking.sanctuary.name}.`,
+            menuHref: `/experiences?sanctuary=${booking.sanctuary.slug}`,
+        },
     };
 
     return {
         hero,
-        boardingPass,
+        boardingPass: primaryPass,
+        boardingPasses,
         logistics,
     };
 }
 
-export default mapBookingToExperienceConfirmation
+export default mapBookingToExperienceConfirmation;
+

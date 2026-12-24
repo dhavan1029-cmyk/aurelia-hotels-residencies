@@ -1,5 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 
 // ============================================================================
 // 1. TYPE CONTRACTS & VIEW MODELS
@@ -23,6 +24,9 @@ export interface ActiveStayFolioInfo {
     roomUnitNumber: string; // e.g. "402"
     membershipTierLabel: string; // e.g. "PATRON SOVEREIGN KEY"
     courtesyDiscountPercent: number; // e.g. 15
+    checkInIso: string; // e.g. "2026-10-24"
+    checkOutIso: string; // e.g. "2026-10-31"
+    checkInDateDisplay?: string; // e.g. "24 Oct 2026"
     checkOutDateDisplay?: string; // e.g. "31 Oct 2026"
 }
 
@@ -30,6 +34,9 @@ export type SettlementAccountMode = 'INSCRIBE_ROOM_FOLIO' | 'STANDALONE_CARD';
 
 export interface StayFolioDetectionBannerProps {
     activeStay?: ActiveStayFolioInfo | null;
+    eligibleStays?: ActiveStayFolioInfo[];
+    selectedFolioNumber?: string;
+    onSelectStay?: (folioNumber: string) => void;
     selectedMode: SettlementAccountMode;
     onSelectMode?: (mode: SettlementAccountMode) => void;
     disabled?: boolean;
@@ -40,97 +47,51 @@ export interface StayFolioDetectionBannerProps {
 // ============================================================================
 
 export function ExperienceCheckoutHeader({
-    currentStep = 'logistics',
     majordomoHotline = '+39089875111',
     majordomoHotlineDisplay = '+39 089 875 111',
     sanctuarySlug = 'sanctuary-positano',
     patronName = 'Julian Vane',
 }: ExperienceCheckoutHeaderProps) {
-    const steps: { id: ExperienceCheckoutStep; stepNumber: string; label: string }[] = [
-        { id: 'encounter', stepNumber: '01', label: 'SANCTUARY ENCOUNTER' },
-        { id: 'logistics', stepNumber: '02', label: 'LOGISTICS & SEATING' },
-        { id: 'guarantee', stepNumber: '03', label: 'GUARANTEE' },
-    ];
-
     return (
-        <header className="w-full bg-[#fcf9f4] border-b border-[#e8e4dc] sticky top-0 z-30 transition-all">
-            {/* Top Operational Navigation Strip */}
+        <header className="w-full bg-[#fcf9f4]/95 backdrop-blur-md border-b border-[#e8e4dc] sticky top-0 z-30">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-4">
-                
-                {/* Brand Monogram & Wordmark */}
+                {/* Left: Brand Wordmark */}
                 <div className="flex items-center gap-6 shrink-0">
                     <Link
                         href={`/experiences?sanctuary=${encodeURIComponent(sanctuarySlug)}`}
-                        className="group flex items-center gap-3 focus:outline-none"
+                        className="group flex flex-col focus:outline-none"
                         aria-label="Return to Curated Experiences"
                     >
-                        {/* Refined Back Chevron */}
-                        <div className="w-9 h-9 border border-[#e8e4dc] bg-white group-hover:border-[#8e763b] flex items-center justify-center transition-colors">
-                            <svg className="w-4 h-4 text-[#1f1e1d] group-hover:text-[#8e763b] transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path strokeLinecap="square" strokeLinejoin="miter" strokeWidth="1.5" d="M15 19l-7-7 7-7" />
-                            </svg>
-                        </div>
-
-                        {/* Brand Logo Lockup */}
-                        <div className="flex flex-col">
-                            <span className="font-serif text-lg tracking-[0.22em] text-[#1f1e1d] font-bold uppercase leading-none">
-                                AURELIA
-                            </span>
-                            <span className="text-[9px] font-mono tracking-[0.28em] text-[#8e763b] uppercase mt-1">
-                                HOTELS &amp; RESIDENCES
-                            </span>
-                        </div>
+                        <Image
+                            src="/aurelia-logo-light.png"
+                            alt="Aurelia Hotels & Residences"
+                            width={200}
+                            height={65}
+                        />
                     </Link>
-
-                    {/* Sanctuary Descriptor Tag */}
-                    <div className="hidden md:flex items-center pl-6 border-l border-[#e8e4dc] h-8">
-                        <span className="text-[10px] font-mono tracking-[0.24em] text-[#716f6a] uppercase">
-                            FOLIO EXPEDITION INSCRIPTION
-                        </span>
-                    </div>
                 </div>
 
-                {/* Center: Stage Wayfinding Protocol */}
-                <nav className="hidden lg:flex items-center gap-8" aria-label="Checkout Progress">
-                    {steps.map(function(s, idx) {
-                        const isCurrent = s.id === currentStep;
-                        const isPast = (currentStep === 'logistics' && s.id === 'encounter') || (currentStep === 'guarantee');
-
-                        return (
-                            <div key={s.id} className="flex items-center gap-2 text-[11px] font-mono tracking-[0.2em] uppercase">
-                                <span className={isCurrent ? 'text-[#8e763b] font-bold border-b border-[#8e763b] pb-0.5' : isPast ? 'text-[#1f1e1d]' : 'text-[#a4a199]'}>
-                                    {s.stepNumber} {s.label}
-                                </span>
-                                {idx < steps.length - 1 && (
-                                    <span className="text-[#dcdad5] ml-4 font-light">•</span>
-                                )}
-                            </div>
-                        );
-                    })}
-                </nav>
-
-                {/* Right: Majordomo Telephone & Patron Badge */}
-                <div className="flex items-center gap-4 shrink-0">
+                {/* Right: Majordomo Telephone & Patron Profile */}
+                <div className="flex items-center gap-3.5 shrink-0">
                     <a
                         href={`tel:${majordomoHotline}`}
-                        className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 border border-[#e8e4dc] bg-white hover:border-[#8e763b] text-[#1f1e1d] text-[10px] font-mono tracking-[0.16em] uppercase transition-colors"
+                        className="hidden sm:inline-flex items-center gap-2 px-3.5 py-2 border border-[#e8e4dc] bg-[#f6f3ee] hover:border-[#8e763b] text-[#1f1e1d] text-[10px] font-mono tracking-[0.16em] uppercase transition-colors"
                         title="Direct Majordomo Hotline"
                     >
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#8e763b] animate-pulse"></span>
-                        <span className="text-[#716f6a]">Majordomo:</span>
-                        <span className="font-semibold">{majordomoHotlineDisplay}</span>
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#8e763b] animate-pulse" />
+                        <span className="text-[#78756d]">MAJORDOMO:</span>
+                        <span className="font-semibold text-[#1f1e1d]">
+                            {majordomoHotlineDisplay}
+                        </span>
                     </a>
 
-                    {/* Patron Profile Silhouette Button */}
                     <Link
                         href="/profile"
-                        className="w-9 h-9 border border-[#1f1e1d] bg-[#1f1e1d] hover:bg-[#2e2d2a] text-[#fcf9f4] flex items-center justify-center transition-colors"
+                        className="inline-flex items-center gap-2 px-3.5 py-2 border border-[#1f1e1d] bg-[#1f1e1d] hover:bg-[#2e2d2a] text-[#fcf9f4] text-[10px] font-sans font-semibold uppercase tracking-[0.18em] transition-colors"
                         aria-label={`Logged in as ${patronName}`}
                         title={`Sovereign Patron: ${patronName}`}
                     >
-                        <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-                            <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
-                        </svg>
+                        <span>DOSSIER</span>
                     </Link>
                 </div>
             </div>
@@ -144,11 +105,29 @@ export function ExperienceCheckoutHeader({
 
 export function StayFolioDetectionBanner({
     activeStay,
+    eligibleStays = [],
+    selectedFolioNumber,
+    onSelectStay,
     selectedMode,
     onSelectMode,
     disabled = false,
 }: StayFolioDetectionBannerProps) {
-    const hasActiveStay = Boolean(activeStay && activeStay.folioNumber);
+    const staysList =
+        eligibleStays.length > 0
+            ? eligibleStays
+            : activeStay
+            ? [activeStay]
+            : [];
+
+    const resolvedStay =
+        staysList.find(function (s) {
+            return s.folioNumber === selectedFolioNumber;
+        }) ||
+        staysList[0] ||
+        null;
+
+    const hasActiveStay = Boolean(resolvedStay && resolvedStay.folioNumber);
+    const hasMultipleStays = staysList.length > 1;
 
     return (
         <section
@@ -167,12 +146,16 @@ export function StayFolioDetectionBanner({
 
                     <div>
                         <span id="settlement-account-heading" className="text-[10px] font-mono tracking-[0.24em] uppercase text-[#716f6a] block">
-                            {hasActiveStay ? 'SOVEREIGN FOLIO DETECTED' : 'SETTLEMENT PROTOCOL'}
+                            {hasActiveStay
+                                ? hasMultipleStays
+                                    ? `${staysList.length} ELIGIBLE SANCTUARY FOLIOS DETECTED`
+                                    : 'SOVEREIGN FOLIO DETECTED'
+                                : 'SETTLEMENT PROTOCOL'}
                         </span>
                         <h2 className="font-serif text-base sm:text-lg text-[#1f1e1d] font-normal leading-snug">
                             {hasActiveStay ? (
                                 <>
-                                    Folio <span className="font-mono font-medium text-[#8e763b]">#{activeStay?.folioNumber}</span> • {activeStay?.patronName} ({activeStay?.suiteTitle})
+                                    Folio <span className="font-mono font-medium text-[#8e763b]">#{resolvedStay?.folioNumber}</span> • {resolvedStay?.patronName} ({resolvedStay?.suiteTitle})
                                 </>
                             ) : (
                                 'Direct Settlement & Diplomatic Reservation Guarantee'
@@ -185,26 +168,56 @@ export function StayFolioDetectionBanner({
                 {hasActiveStay && (
                     <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#ede8df] border border-[#bfa76f]/50 text-[#8e763b] text-[10px] font-mono tracking-[0.16em] uppercase shrink-0">
                         <span>✦</span>
-                        <span className="font-semibold">{activeStay?.membershipTierLabel || 'PATRON SOVEREIGN KEY'}</span>
+                        <span className="font-semibold">{resolvedStay?.membershipTierLabel || 'PATRON SOVEREIGN KEY'}</span>
                     </div>
                 )}
             </div>
+
+            {/* Multiple Eligible Stays Selector */}
+            {hasMultipleStays && (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-[#fcf9f4] border border-[#e8e4dc] px-4 py-3">
+                    <label
+                        htmlFor="eligible-stay-select"
+                        className="text-[10px] font-mono tracking-[0.2em] uppercase text-[#716f6a] shrink-0"
+                    >
+                        Target Stay Folio
+                    </label>
+                    <select
+                        id="eligible-stay-select"
+                        value={resolvedStay?.folioNumber || ''}
+                        disabled={disabled}
+                        onChange={(e) => onSelectStay && onSelectStay(e.target.value)}
+                        className="w-full sm:w-auto min-w-65 bg-white border border-[#e8e4dc] focus:border-[#8e763b] focus:outline-none px-3 py-1.5 text-xs font-mono text-[#1f1e1d]"
+                    >
+                        {staysList.map(function (stay) {
+                            const dateWindow =
+                                stay.checkInDateDisplay && stay.checkOutDateDisplay
+                                    ? ` (${stay.checkInDateDisplay} – ${stay.checkOutDateDisplay})`
+                                    : '';
+                            return (
+                                <option key={stay.folioNumber} value={stay.folioNumber}>
+                                    #{stay.folioNumber} • {stay.suiteTitle}{dateWindow}
+                                </option>
+                            );
+                        })}
+                    </select>
+                </div>
+            )}
 
             {/* Privilege Directive Explanation */}
             <p className="text-xs text-[#52504b] leading-relaxed font-sans">
                 {hasActiveStay ? (
                     <>
-                        Patron tier <strong className="text-[#1f1e1d] font-semibold">{activeStay?.membershipTierLabel}</strong> automatically activates an exclusive{' '}
-                        <strong className="text-[#8e763b] font-semibold">{activeStay?.courtesyDiscountPercent}% courtesy privilege</strong> on all private maritime charters and dockside provisions. Charges are inscribed with zero deposit upon departure.
+                        Patron tier <strong className="text-[#1f1e1d] font-semibold">{resolvedStay?.membershipTierLabel}</strong> automatically activates an exclusive{' '}
+                        <strong className="text-[#8e763b] font-semibold">{resolvedStay?.courtesyDiscountPercent}% courtesy privilege</strong> on all curated sanctuary experiences, dining, and bespoke provisions. Charges are inscribed with zero deposit upon departure.
                     </>
                 ) : (
-                    'Authenticate as a registered Sovereign Keyholder to unlock preferential dockside tariffs and consolidated suite folio inscription.'
+                    'Authenticate as a registered Sovereign Keyholder to unlock preferential sanctuary tariffs and consolidated suite folio inscription.'
                 )}
             </p>
 
             {/* Selection Radios Grid */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 pt-1">
-                
                 {/* OPTION 1: Inscribe to Active Folio */}
                 <label
                     className={`relative p-4 border flex flex-col justify-between cursor-pointer transition-all ${
@@ -228,7 +241,9 @@ export function StayFolioDetectionBanner({
                         <div className="space-y-1">
                             <div className="flex items-center gap-2">
                                 <span className="text-[11px] font-mono tracking-[0.18em] uppercase font-semibold text-[#1f1e1d]">
-                                    INSCRIBE TO ROOM {activeStay?.roomUnitNumber || '402'} STAY FOLIO
+                                    {resolvedStay?.folioNumber
+                                        ? `INSCRIBE TO ${resolvedStay.folioNumber} STAY FOLIO`
+                                        : 'INSCRIBE TO ACTIVE STAY FOLIO'}
                                 </span>
                                 <span className="text-[9px] font-mono uppercase bg-[#f4ece1] text-[#8e763b] px-1.5 py-0.5 font-bold">
                                     0 UPFRONT
@@ -269,7 +284,7 @@ export function StayFolioDetectionBanner({
                                 </span>
                             </div>
                             <p className="text-[11px] text-[#716f6a] leading-relaxed">
-                                Immediate authorization via Apple Pay or private international corporate card for nautical port clearance.
+                                Immediate authorization via Apple Pay or private international corporate card for sanctuary confirmation.
                             </p>
                         </div>
                     </div>
