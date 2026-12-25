@@ -6,6 +6,10 @@ import AccommodationListings, {
 } from '@/components/hotel/accommodations/AccommodationListings';
 import { Footer } from '@/components/layout/Footer';
 import SanctuarySelectorStrip from '@/components/hotel/SanctuarySelectorStrip';
+import {
+    computeCategoryBookedRanges,
+    isDateRangeAvailable,
+} from '@/lib/utils/availability';
 
 export interface SearchParamsValues {
     category?: SanctuaryCategory;
@@ -106,6 +110,21 @@ export default async function Accommodations({ searchParams }: AccommodationsPro
                         code: true,
                     },
                 },
+                roomUnits: {
+                    where: { maintenanceFlag: false },
+                    select: { id: true },
+                },
+                bookings: {
+                    where: {
+                        bookingType: 'ACCOMMODATION',
+                        status: { in: ['CONFIRMED', 'CHECKED_IN', 'GUARANTEED'] },
+                        checkOutDate: { gte: new Date() },
+                    },
+                    select: {
+                        checkInDate: true,
+                        checkOutDate: true,
+                    },
+                },
             },
             orderBy:
                 sortBy === 'price-asc'
@@ -117,6 +136,32 @@ export default async function Accommodations({ searchParams }: AccommodationsPro
                     : { basePriceNightly: 'desc' },
         }),
     ]);
+
+    const checkInIso = params.checkIn?.trim();
+    const checkOutIso = params.checkOut?.trim();
+    const requestedGuests = params.guests ? Number.parseInt(params.guests, 10) : 0;
+
+    const sortedAccommodations =
+        checkInIso && checkOutIso
+            ? [...accommodations].sort(function (a, b) {
+                  const aRanges = computeCategoryBookedRanges(a.roomUnits.length, a.bookings);
+                  const bRanges = computeCategoryBookedRanges(b.roomUnits.length, b.bookings);
+
+                  const aAvail =
+                      a.roomUnits.length > 0 &&
+                      isDateRangeAvailable(checkInIso, checkOutIso, aRanges) &&
+                      (!requestedGuests || a.maxOccupancy >= requestedGuests);
+
+                  const bAvail =
+                      b.roomUnits.length > 0 &&
+                      isDateRangeAvailable(checkInIso, checkOutIso, bRanges) &&
+                      (!requestedGuests || b.maxOccupancy >= requestedGuests);
+
+                  if (aAvail === bAvail) return 0;
+                  return aAvail ? -1 : 1;
+              })
+            : accommodations;
+
 
     const totalCount = accommodations.length;
     const conciergePhone = activeSanctuary?.contactPhone || '+39089875110';

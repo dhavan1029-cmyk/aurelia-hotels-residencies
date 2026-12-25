@@ -9,6 +9,10 @@ import {
 } from '@/components/ui/DateRangeCalendar';
 import { formatTariff } from '@/lib/data/currencyCatalog';
 import type { CheckoutAddOnOption } from './CheckoutSensoryAndAddOns';
+import {
+    hasBookedDateOverlap,
+    type BookedDateRange,
+} from '@/lib/utils/availability';
 
 // ============================================================================
 // 1. DATA CONTRACTS
@@ -32,6 +36,7 @@ export interface CheckoutFolioRailProps {
     currency: CurrencyCode | string;
     checkInDate: string | null;
     checkOutDate: string | null;
+    bookedRanges?: BookedDateRange[];
     nightsCount: number;
     guestsCount: number;
     maxGuests?: number;
@@ -83,6 +88,7 @@ export function CheckoutFolioRail({
     currency,
     checkInDate,
     checkOutDate,
+    bookedRanges = [],
     nightsCount,
     guestsCount,
     maxGuests = 8,
@@ -110,7 +116,7 @@ export function CheckoutFolioRail({
     }, 0);
 
     const discountPercent = getSovereignDiscountPercent(sovereignTier, isAuthenticated);
-    const discountAmount = Math.round(((accommodationSubtotal + addOnsSubtotal) * discountPercent) / 100);    
+    const discountAmount = Math.round(((accommodationSubtotal + addOnsSubtotal) * discountPercent) / 100);
 
     const cleaningFeeAmount = cleaningFee && cleaningFee > 0 ? Math.round(cleaningFee) : 0;
     const cityTaxTotal = Math.round(cityTaxPerGuest * guestsCount * effectiveNights);
@@ -118,6 +124,12 @@ export function CheckoutFolioRail({
     const taxableBase = accommodationSubtotal + addOnsSubtotal + cleaningFeeAmount - discountAmount;
     const vatAmount = Math.round((taxableBase * taxRatePercent) / 100);
     const grandTotal = taxableBase + vatAmount + cityTaxTotal;
+
+    const hasConflict = Boolean(
+        checkInDate &&
+        checkOutDate &&
+        hasBookedDateOverlap(checkInDate, checkOutDate, bookedRanges)
+    );
 
     return (
         <aside className="lg:sticky lg:top-8 space-y-5">
@@ -238,6 +250,7 @@ export function CheckoutFolioRail({
                                 }}
                                 checkIn={checkInDate}
                                 checkOut={checkOutDate}
+                                bookedRanges={bookedRanges}
                                 onApplyDates={onApplyDates}
                             />
                         </div>
@@ -326,6 +339,16 @@ export function CheckoutFolioRail({
                         </span>
                     </div>
 
+                    {/* Conflict Advisory */}
+                    {hasConflict && (
+                        <div
+                            role="alert"
+                            className="p-3 bg-[#fdf3f2] border border-[#d9a39f] text-xs text-[#8f2d27]"
+                        >
+                            Selected dates overlap an existing reservation for this sanctuary category. Please adjust your stay horizon above.
+                        </div>
+                    )}
+
                     {/* Error Banner */}
                     {submitError && (
                         <div
@@ -339,7 +362,7 @@ export function CheckoutFolioRail({
                     {/* Primary Ratification CTA */}
                     <button
                         type="submit"
-                        disabled={!canSubmit || isSubmitting}
+                        disabled={!canSubmit || isSubmitting || hasConflict}
                         className="w-full h-12 bg-[#1f1e1d] hover:bg-[#33312f] disabled:bg-[#c5bfb4] text-[#fcf9f4] text-[11px] font-mono uppercase tracking-[0.22em] transition-colors cursor-pointer disabled:cursor-not-allowed"
                     >
                         {isSubmitting

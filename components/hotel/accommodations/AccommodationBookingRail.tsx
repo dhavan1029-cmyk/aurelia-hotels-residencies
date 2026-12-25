@@ -1,15 +1,19 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import DateRangeCalendar, { calculateNights } from '../../ui/DateRangeCalendar';
+import DateRangeCalendar from '../../ui/DateRangeCalendar';
+import type { BookedDateRange } from '@/lib/utils/availability';
 import type { AccommodationRateBreakdown } from '../types/accommodations';
+import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 
 function formatDateDisplay(isoString: string | null): string {
     if (
         !isoString ||
-        (new Set(['check in', 'check out', 'add date'])).has(isoString.toLowerCase())
-    ) return 'Add date';
+        new Set(['check in', 'check out', 'add date']).has(isoString.toLowerCase())
+    ) {
+        return 'Add date';
+    }
 
     const [year, month, day] = isoString.split('-').map(Number);
     const date = new Date(year, month - 1, day);
@@ -17,6 +21,15 @@ function formatDateDisplay(isoString: string | null): string {
         month: 'short',
         day: 'numeric',
         year: 'numeric',
+    });
+}
+
+function formatShortDate(isoString: string): string {
+    const [year, month, day] = isoString.split('-').map(Number);
+    const date = new Date(year, month - 1, day);
+    return date.toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
     });
 }
 
@@ -35,6 +48,7 @@ export interface AccommodationBookingRailProps {
     data: AccommodationRateBreakdown;
     suiteSlug: string;
     sanctuarySlug: string;
+    bookedRanges?: BookedDateRange[];
     onReserveDirect?: (bookingSummary: {
         checkIn: string;
         checkOut: string;
@@ -51,11 +65,16 @@ export function AccommodationBookingRail({
     data,
     suiteSlug,
     sanctuarySlug,
+    bookedRanges = [],
     onReserveDirect,
     onDatesChange,
     onPartyChange,
     className = '',
 }: AccommodationBookingRailProps) {
+    const router = useRouter();
+    const pathname = usePathname();
+    const searchParams = useSearchParams();
+
     const {
         baseRateNightly,
         currencySymbol,
@@ -82,7 +101,6 @@ export function AccommodationBookingRail({
     const dateContainerRef = useRef<HTMLDivElement>(null);
     const partyContainerRef = useRef<HTMLDivElement>(null);
 
-    // Sync external props if data changes
     useEffect(function () {
         if (checkInDate) setCheckIn(checkInDate);
         if (checkOutDate) setCheckOut(checkOutDate);
@@ -90,7 +108,6 @@ export function AccommodationBookingRail({
         if (initialGuests) setGuests(initialGuests);
     }, [checkInDate, checkOutDate, initialNights, initialGuests]);
 
-    // Handle outside clicks to close interactive popovers
     useEffect(function () {
         function handleClickOutside(event: MouseEvent) {
             const target = event.target as Node;
@@ -107,7 +124,70 @@ export function AccommodationBookingRail({
         };
     }, []);
 
-    // Dynamic mathematical folio calculation mapped to RateRule schema
+    // Validate selected dates against today and 18-month booking horizon
+    const dateValidationError = useMemo(
+        function () {
+            if (!checkIn || !checkOut) return null;
+
+            const now = new Date();
+            const todayIso = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-${String(now.getUTCDate()).padStart(2, '0')}`;
+
+            const maxDate = new Date(
+                Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 18, now.getUTCDate())
+            );
+            const maxHorizonIso = `${maxDate.getUTCFullYear()}-${String(maxDate.getUTCMonth() + 1).padStart(2, '0')}-${String(maxDate.getUTCDate()).padStart(2, '0')}`;
+
+            if (checkIn < todayIso) {
+                return 'Arrival date cannot be in the past. Please select upcoming dates.';
+            }
+            if (checkOut <= checkIn) {
+                return 'Departure date must be after arrival date.';
+            }
+            if (checkOut > maxHorizonIso) {
+                return 'Reservations are only open up to 18 months in advance.';
+            }
+            return null;
+        },
+        [checkIn, checkOut]
+    );
+
+    // Read error query parameter from /checkout redirects
+    const urlError = searchParams.get('error');
+
+    const urlErrorMessage = useMemo(
+        function () {
+            switch (urlError) {
+                case 'invalid-dates':
+                    return 'The selected stay dates are outside our valid booking window. Please choose valid upcoming dates.';
+                case 'invalid-guests':
+                    return `Party size must be between 1 and ${maxGuests} patrons for this sanctuary.`;
+                case 'dates-unavailable':
+                    return 'Those dates are no longer available. Please select alternate dates.';
+                default:
+                    return null;
+            }
+        },
+        [urlError, maxGuests]
+    );
+
+    // Detect if selected dates conflict with any booked range
+    const conflictingRange = useMemo(
+        function () {
+            if (!checkIn || !checkOut || bookedRanges.length === 0) return null;
+            for (const range of bookedRanges) {
+                if (checkIn < range.checkOut && checkOut > range.checkIn) {
+                    return range;
+                }
+            }
+            return null;
+        },
+        [checkIn, checkOut, bookedRanges]
+    );
+
+    const isOccupied = Boolean(conflictingRange);
+    const isInvalidDates = Boolean(dateValidationError);
+    const isUnavailable = isOccupied || isInvalidDates;
+
     const roomSubtotal = baseRateNightly * nights;
     const vatAmount = Math.round(roomSubtotal * (vatRatePercentage / 100));
     const cityTaxTotal = cityTaxPerGuestNight * guests * nights;
@@ -118,6 +198,13 @@ export function AccommodationBookingRail({
         setCheckOut(range.checkOut);
         setNights(range.nights);
         setIsCalendarOpen(false);
+
+        const params = new URLSearchParams(searchParams.toString());
+        params.set('checkIn', range.checkIn);
+        params.set('checkOut', range.checkOut);
+        params.delete('error');
+        router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+
         if (onDatesChange) {
             onDatesChange(range);
         }
@@ -127,10 +214,23 @@ export function AccommodationBookingRail({
         setCheckIn('');
         setCheckOut('');
         setNights(1);
+
+        const params = new URLSearchParams(searchParams.toString());
+        params.delete('checkIn');
+        params.delete('checkOut');
+        params.delete('error');
+        const query = params.toString();
+        router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
     }
 
     function handleGuestsChange(newGuests: number) {
         setGuests(newGuests);
+
+        const params = new URLSearchParams(searchParams.toString());
+        params.set('guestsCount', String(newGuests));
+        params.delete('error');
+        router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+
         if (onPartyChange) {
             onPartyChange(newGuests);
         }
@@ -180,16 +280,43 @@ export function AccommodationBookingRail({
                 </div>
 
                 <div className="text-right">
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#f2ede4] border border-[#ded9ce] text-[9px] font-sans font-semibold uppercase tracking-[0.16em] text-[#8e763b]">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#8e763b] animate-pulse" />
-                        AVAILABLE DIRECT
-                    </span>
+                    {isUnavailable ? (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#fdf2f2] border border-[#f5c2c2] text-[9px] font-sans font-semibold uppercase tracking-[0.16em] text-[#9e3f3f]">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#9e3f3f]" />
+                            {isInvalidDates ? 'INVALID DATES' : 'DATES RESERVED'}
+                        </span>
+                    ) : (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#f2ede4] border border-[#ded9ce] text-[9px] font-sans font-semibold uppercase tracking-[0.16em] text-[#8e763b]">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#8e763b] animate-pulse" />
+                            AVAILABLE DIRECT
+                        </span>
+                    )}
                 </div>
             </div>
 
+            {/* Validation / Conflict Advisory Banner */}
+            {(dateValidationError || conflictingRange || urlErrorMessage) && (
+                <div className="mb-5 p-3.5 bg-[#fdf2f2] border border-[#f5c2c2] text-[#7f1d1d]">
+                    <span className="block text-[9px] font-mono font-semibold uppercase tracking-[0.2em] text-[#9e3f3f]">
+                        {dateValidationError || urlError === 'invalid-dates'
+                            ? 'INVALID STAY HORIZON'
+                            : urlError === 'invalid-guests'
+                            ? 'OCCUPANCY LIMIT'
+                            : 'RESERVATION CONFLICT'}
+                    </span>
+                    <p className="text-xs font-sans mt-1 leading-snug">
+                        {dateValidationError
+                            ? dateValidationError
+                            : conflictingRange
+                            ? `This suite is reserved from ${formatShortDate(conflictingRange.checkIn)} – ${formatShortDate(conflictingRange.checkOut)}. Please select alternate dates.`
+                            : urlErrorMessage}
+                    </p>
+                </div>
+            )}
+
             {/* 2. Interactive Date & Party Composition Selectors Box */}
             <div className="space-y-3 mb-6">
-                {/* 2A. Stay Horizon Date Picker Box with Embedded DateRangeCalendar Popover */}
+                {/* 2A. Stay Horizon Date Picker Box */}
                 <div ref={dateContainerRef} className="relative">
                     <button
                         type="button"
@@ -200,7 +327,9 @@ export function AccommodationBookingRail({
                             setIsPartyPopoverOpen(false);
                         }}
                         className={`w-full relative text-left p-3.5 bg-white border transition-all cursor-pointer shadow-2xs group ${
-                            isCalendarOpen
+                            isUnavailable
+                                ? 'border-[#d99b9b] bg-[#fdf9f9]'
+                                : isCalendarOpen
                                 ? 'border-[#8e763b] ring-1 ring-[#8e763b]/30 bg-[#faf8f5]'
                                 : 'border-[#ded9ce] hover:border-[#8e763b]'
                         }`}
@@ -245,7 +374,6 @@ export function AccommodationBookingRail({
                         </div>
                     </button>
 
-                    {/* Integrated DateRangeCalendar Popover */}
                     {isCalendarOpen && (
                         <div className="absolute top-[calc(100%+6px)] sm:w-85 z-50">
                             <DateRangeCalendar
@@ -255,6 +383,7 @@ export function AccommodationBookingRail({
                                 }}
                                 checkIn={checkIn}
                                 checkOut={checkOut}
+                                bookedRanges={bookedRanges}
                                 compact={true}
                                 onApplyDates={handleApplyCalendar}
                                 onClearDates={handleClearCalendar}
@@ -263,7 +392,7 @@ export function AccommodationBookingRail({
                     )}
                 </div>
 
-                {/* 2B. Patrons & Suite Composition Box with In-Rail Stepper */}
+                {/* 2B. Patrons & Suite Composition Box */}
                 <div ref={partyContainerRef} className="relative">
                     <button
                         type="button"
@@ -312,7 +441,6 @@ export function AccommodationBookingRail({
                         </div>
                     </button>
 
-                    {/* Integrated Party Allocation Popover */}
                     {isPartyPopoverOpen && (
                         <div className="absolute top-[calc(100%+8px)] left-0 right-0 z-50 bg-white border border-[#ded9ce] p-4 shadow-xl space-y-3 animate-in fade-in zoom-in-95">
                             <div className="flex items-center justify-between pb-2 border-b border-[#eeeae2]">
@@ -431,16 +559,26 @@ export function AccommodationBookingRail({
 
             {/* 4. Sovereign Direct Reserve CTA & Guarantee Badge */}
             <div className="mt-5 space-y-3.5">
-                <Link
-                    href={checkoutHref}
-                    onClick={handleReserveClick}
-                    className="w-full inline-flex items-center justify-center gap-2 px-6 py-4 bg-[#1f1e1d] hover:bg-[#343230] text-white font-sans text-[11px] sm:text-[12px] font-semibold uppercase tracking-[0.22em] transition-all duration-300 shadow-md active:translate-y-0.5 text-center group cursor-pointer"
-                >
-                    <span>RESERVE SANCTUARY DIRECT</span>
-                    <span className="text-sm font-normal transform transition-transform duration-300 group-hover:translate-x-1">
-                        →
-                    </span>
-                </Link>
+                {isUnavailable ? (
+                    <button
+                        type="button"
+                        disabled
+                        className="w-full inline-flex items-center justify-center gap-2 px-6 py-4 bg-[#d6d1c7] text-[#6e6b64] font-sans text-[11px] sm:text-[12px] font-semibold uppercase tracking-[0.22em] cursor-not-allowed text-center"
+                    >
+                        <span>DATES UNAVAILABLE • SELECT ALTERNATE</span>
+                    </button>
+                ) : (
+                    <Link
+                        href={checkoutHref}
+                        onClick={handleReserveClick}
+                        className="w-full inline-flex items-center justify-center gap-2 px-6 py-4 bg-[#1f1e1d] hover:bg-[#343230] text-white font-sans text-[11px] sm:text-[12px] font-semibold uppercase tracking-[0.22em] transition-all duration-300 shadow-md active:translate-y-0.5 text-center group cursor-pointer"
+                    >
+                        <span>RESERVE SANCTUARY DIRECT</span>
+                        <span className="text-sm font-normal transform transition-transform duration-300 group-hover:translate-x-1">
+                            →
+                        </span>
+                    </Link>
+                )}
 
                 <div className="flex items-center justify-center gap-2 text-center">
                     <svg

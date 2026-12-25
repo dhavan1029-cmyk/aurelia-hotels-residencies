@@ -153,18 +153,6 @@ async function executeBookingTransaction(
         };
     }
 
-    const availableRoomUnit = payload.roomUnitId
-        ? await prisma.roomUnit.findUnique({
-              where: { id: payload.roomUnitId },
-          })
-        : await prisma.roomUnit.findFirst({
-              where: {
-                  accommodationId: accommodation.id,
-                  status: HousekeepingStatus.CLEAN_INSPECTED,
-                  isOccupied: false,
-              },
-          });
-
     const selectedAddOnIds = sensory.selectedAddOnIds || [];
     const matchedExperiences = sanctuary.experiences.filter(function (exp) {
         return selectedAddOnIds.includes(exp.id);
@@ -224,6 +212,37 @@ async function executeBookingTransaction(
     const cardLast4 = cleanCardDigits.length >= 4 ? cleanCardDigits.slice(-4) : '8829';
 
     const createdBooking = await prisma.$transaction(async function (tx) {
+
+        const availableUnit = await tx.roomUnit.findFirst({
+            where: {
+                accommodationId: payload.accommodationCategoryId,
+                // isOccupied: false,
+                bookings: {
+                    none: {
+                        bookingType: 'ACCOMMODATION',
+                        status: {
+                            in: ['CONFIRMED', 'CHECKED_IN', 'GUARANTEED'],
+                        },
+                        AND: [
+                            { checkInDate: { lt: checkOutDate } },
+                            { checkOutDate: { gt: checkInDate } },
+                        ],
+                    },
+                },
+            },
+            orderBy: {
+                unitCode: 'asc',
+            },
+            select: {
+                id: true,
+                unitCode: true,
+            },
+        });
+
+        if (!availableUnit) {
+            throw new Error('NO_AVAILABLE_UNIT');
+        }
+
         const newBooking = await tx.booking.create({
             data: {
                 bookingReference,
@@ -231,8 +250,8 @@ async function executeBookingTransaction(
                 user: { connect: { id: resolvedUserId } },
                 sanctuary: { connect: { id: sanctuary.id } },
                 accommodationCategory: { connect: { id: accommodation.id } },
-                ...(availableRoomUnit
-                    ? { roomUnit: { connect: { id: availableRoomUnit.id } } }
+                ...(availableUnit
+                    ? { roomUnit: { connect: { id: availableUnit.id } } }
                     : {}),
 
                 guestTitle: patron.title || 'Mr.',
@@ -274,6 +293,8 @@ async function executeBookingTransaction(
                 ...(assignedMajordomo
                     ? { assignedMajordomo: { connect: { id: assignedMajordomo.id } } }
                     : {}),
+                
+                roomUnit: { connect: { id: availableUnit.id } },
 
                 lineItems: {
                     create: [
@@ -330,15 +351,14 @@ async function executeBookingTransaction(
             },
         });
 
-        if (availableRoomUnit) {
-            await tx.roomUnit.update({
-                where: { id: availableRoomUnit.id },
-                data: {
-                    isOccupied: true,
-                    currentBookingId: newBooking.id,
-                },
-            });
-        }
+        
+        await tx.roomUnit.update({
+            where: { id: availableUnit.id },
+            data: {
+                isOccupied: true,
+                currentBookingId: newBooking.id,
+            },
+        });
 
         return newBooking;
     });

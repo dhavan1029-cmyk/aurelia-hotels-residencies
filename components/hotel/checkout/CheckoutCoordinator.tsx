@@ -27,6 +27,7 @@ import {
     type FolioHostLiaison,
 } from './CheckoutFolioRail';
 import type { CountryIso2 } from '@/lib/data/phoneValidator';
+import type { BookedDateRange } from '@/lib/utils/availability';
 
 // ============================================================================
 // 1. DATA CONTRACTS
@@ -80,6 +81,7 @@ export interface CheckoutCoordinatorProps {
     cityTaxPerGuest: number;
     initialCheckInDate: string | null;
     initialCheckOutDate: string | null;
+    bookedRanges?: BookedDateRange[];
     guestsCount: number;
     maxGuests?: number;
     addOnOptions: CheckoutAddOnOption[];
@@ -112,6 +114,7 @@ export function CheckoutCoordinator({
     cityTaxPerGuest,
     initialCheckInDate,
     initialCheckOutDate,
+    bookedRanges = [],
     guestsCount,
     maxGuests = 8,
     addOnOptions,
@@ -286,6 +289,7 @@ export function CheckoutCoordinator({
                         currency={currency}
                         checkInDate={checkInDate}
                         checkOutDate={checkOutDate}
+                        bookedRanges={bookedRanges}
                         nightsCount={nightsCount}
                         guestsCount={activeGuestsCount}
                         maxGuests={maxGuests}

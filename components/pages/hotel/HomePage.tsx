@@ -577,7 +577,7 @@ export async function HomePage({ searchParams }: HomePageProps = {}) {
                             <div className="lg:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5 w-full">
                                 <div className="relative aspect-4/5 sm:aspect-3/4 w-full rounded-xs overflow-hidden bg-[#eeeae2] shadow-sm">
                                     <Image
-                                        src={diningMedia.heroImage || heroImage}
+                                        src={`/experiencesAndDiningVenues${diningMedia.heroImage}` || heroImage}
                                         alt={diningMedia.heroAlt || diningRecord.name}
                                         fill
                                         sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 30vw"

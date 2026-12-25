@@ -204,7 +204,7 @@ export function FilterBar({
 
     return (
         <section
-            className={`max-w-7xl mx-auto py-6 pb-10 text-[#1f1e1d] relative ${className}`}
+            className={`max-w-7xl mx-auto py-6 pb-10 text-[#1f1e1d] relative z-50 ${className}`}
         >
             <div className="w-full mx-auto space-y-4">
                 {/* MASTER FILTER CONSOLE CARD */}

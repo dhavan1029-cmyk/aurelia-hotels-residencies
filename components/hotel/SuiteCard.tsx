@@ -16,6 +16,7 @@ import {
     type LucideIcon,
 } from 'lucide-react';
 import { AccommodationBookingContext } from '@/lib/hotel/mappers/AccommodationDetailsMapper';
+import type { BookedDateRange } from '@/lib/utils/availability';
 
 const amenityIcons: Record<string, LucideIcon> = {
     Waves,
@@ -30,6 +31,31 @@ const amenityIcons: Record<string, LucideIcon> = {
     Shield,
     Sparkles,
 };
+
+function formatShortDate(isoString: string): string {
+    const [year, month, day] = isoString.split('-').map(Number);
+    const date = new Date(year, month - 1, day);
+    return date.toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+    });
+}
+
+function findConflictingRange(
+    checkInDate: string | undefined,
+    checkOutDate: string | undefined,
+    bookedRanges: BookedDateRange[]
+): BookedDateRange | null {
+    if (!checkInDate || !checkOutDate || bookedRanges.length === 0) {
+        return null;
+    }
+    for (const range of bookedRanges) {
+        if (checkInDate < range.checkOut && checkOutDate > range.checkIn) {
+            return range;
+        }
+    }
+    return null;
+}
 
 export interface SuiteAmenityItem {
     name: string;
@@ -100,7 +126,8 @@ export interface SuiteCardProps {
     onPrimaryAction?: () => void;
     onSecondaryAction?: () => void;
 
-    bookingParams: BookingParams
+    bookingParams: BookingParams;
+    bookedRanges?: BookedDateRange[];
 
     variant?: 'master-featured' | 'coastal-grid' | 'featured' | 'compact-horizontal' | 'standard';
     className?: string;
@@ -139,10 +166,13 @@ export function SuiteCard({
     onSecondaryAction,
     variant = 'coastal-grid',
     className = '',
-    bookingParams
+    bookingParams,
+    bookedRanges = [],
 }: SuiteCardProps) {
+    const { checkInDate, checkOutDate, nightsCount, guestsCount } = bookingParams;
 
-    const {checkInDate, checkOutDate, nightsCount, guestsCount} = bookingParams
+    const conflictingRange = findConflictingRange(checkInDate, checkOutDate, bookedRanges);
+    const isOccupied = Boolean(conflictingRange);
 
     const symbol = currencySymbol || (currency === 'EUR' ? '€' : currency === 'USD' ? '$' : currency);
     const resolvedBadge = badgeLabel || category;
@@ -150,10 +180,10 @@ export function SuiteCard({
     const resolvedSpecs = specsText || metaEyebrow;
     const resolvedPrivilegeNotice = privilegeNotice || (privileges.length > 0 ? privileges[0].title : undefined);
     const activePillTags = pillTags.length > 0 ? pillTags : sensoryBadges;
+
     // -------------------------------------------------------------------------
     // VARIANT 1: MASTER FEATURED HORIZONTAL BENTO (Top Azure Ocean Suite)
     // -------------------------------------------------------------------------
-
     if (variant === 'master-featured' || variant === 'featured') {
         return (
             <article
@@ -170,26 +200,30 @@ export function SuiteCard({
                         className="object-cover object-center transform transition-transform duration-700 ease-out group-hover:scale-105"
                     />
 
-                    {/* Gradient overlay for text legibility */}
                     <div className="absolute inset-0 bg-linear-to-t from-black/60 via-transparent to-black/20 pointer-events-none" />
 
                     {/* Top Badges Row */}
                     <div className="absolute top-4 left-4 z-10 flex flex-wrap items-center gap-2">
                         {resolvedBadge && (
-                            <span className="px-3 py-1 bg-[#8e763b]/95 backdrop-blur-md -md text-[10px] font-sans font-semibold uppercase tracking-[0.2em] text-white shadow-xs">
+                            <span className="px-3 py-1 bg-[#8e763b]/95 backdrop-blur-md text-[10px] font-sans font-semibold uppercase tracking-[0.2em] text-white shadow-xs">
                                 {resolvedBadge}
                             </span>
                         )}
                         {resolvedElevation && (
-                            <span className="px-3 py-1 bg-white/90 backdrop-blur-md -md text-[10px] font-sans font-semibold uppercase tracking-[0.18em] text-[#2c2a26] shadow-xs">
+                            <span className="px-3 py-1 bg-white/90 backdrop-blur-md text-[10px] font-sans font-semibold uppercase tracking-[0.18em] text-[#2c2a26] shadow-xs">
                                 {resolvedElevation}
+                            </span>
+                        )}
+                        {isOccupied && (
+                            <span className="px-3 py-1 bg-[#1f1e1d]/90 backdrop-blur-md text-[10px] font-mono font-semibold uppercase tracking-[0.18em] text-[#e5c16c] shadow-xs">
+                                OCCUPIED FOR SELECTED DATES
                             </span>
                         )}
                     </div>
 
                     {/* Bottom Valet / Direct Reservation Privilege Micro-Banner */}
                     {resolvedPrivilegeNotice && (
-                        <div className="absolute bottom-4 left-4 right-24 sm:right-auto sm:max-w-md z-10 bg-white/95 backdrop-blur-md -xl p-3 sm:px-4 sm:py-3 border border-[#ded9ce] shadow-md">
+                        <div className="absolute bottom-4 left-4 right-24 sm:right-auto sm:max-w-md z-10 bg-white/95 backdrop-blur-md p-3 sm:px-4 sm:py-3 border border-[#ded9ce] shadow-md">
                             <span className="block text-[8px] sm:text-[9px] font-mono font-semibold uppercase tracking-[0.2em] text-[#8e763b]">
                                 DIRECT RESERVATION PRIVILEGE
                             </span>
@@ -201,7 +235,7 @@ export function SuiteCard({
 
                     {/* Bottom Right Photo Counter Pill */}
                     {Boolean(photoCount) && (
-                        <div className="absolute bottom-4 right-4 z-10 bg-black/70 backdrop-blur-md px-3 py-1.5 -lg text-white flex items-center gap-1.5 text-[10px] font-mono font-medium tracking-wider uppercase">
+                        <div className="absolute bottom-4 right-4 z-10 bg-black/70 backdrop-blur-md px-3 py-1.5 text-white flex items-center gap-1.5 text-[10px] font-mono font-medium tracking-wider uppercase">
                             <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                                 <rect x="3" y="3" width="18" height="18" rx="2" />
                                 <circle cx="8.5" cy="8.5" r="1.5" />
@@ -235,32 +269,41 @@ export function SuiteCard({
                             </div>
                         </div>
 
-                        {/* Specs Text */}
+                        {/* Reservation Conflict Notice */}
+                        {conflictingRange && (
+                            <div className="mt-4 p-3 bg-[#fdf2f2] border border-[#f5c2c2] text-[#7f1d1d]">
+                                <span className="block text-[9px] font-mono font-semibold uppercase tracking-[0.18em] text-[#9e3f3f]">
+                                    RESERVATION ADVISORY
+                                </span>
+                                <p className="text-xs font-sans mt-0.5 leading-snug">
+                                    Reserved from {formatShortDate(conflictingRange.checkIn)} –{' '}
+                                    {formatShortDate(conflictingRange.checkOut)}. Please select alternate dates.
+                                </p>
+                            </div>
+                        )}
+
                         {resolvedSpecs && (
                             <p className="mt-3.5 text-xs font-sans text-[#78756d] font-medium tracking-tight">
                                 {resolvedSpecs}
                             </p>
                         )}
 
-                        {/* Editorial Headline */}
                         {headline && (
                             <p className="mt-3 font-serif italic text-sm text-[#2d2b27] font-light leading-snug">
                                 “{headline}”
                             </p>
                         )}
 
-                        {/* Narrative Description */}
                         <p className="mt-2 text-xs sm:text-[13px] text-[#55524d] font-sans font-light leading-relaxed">
                             {description}
                         </p>
 
-                        {/* Architectural Features (3 Highlight Spec Items) */}
                         {features.length > 0 && (
                             <div className="mt-5 pt-4 border-t border-[#eeeae2] grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                                 {features.map((feat, idx) => (
                                     <div
                                         key={`${feat.title}-${idx}`}
-                                        className="p-2.5 -xl bg-white border border-[#ded9ce] shadow-2xs"
+                                        className="p-2.5 bg-white border border-[#ded9ce] shadow-2xs"
                                     >
                                         <span className="font-serif text-xs font-semibold text-[#1f1e1d] block truncate">
                                             {feat.title}
@@ -273,7 +316,6 @@ export function SuiteCard({
                             </div>
                         )}
 
-                        {/* Amenity Line Items with Safe Lucide Icon Lookup */}
                         {amenities.length > 0 && (
                             <div className="mt-5 pt-4 border-t border-[#eeeae2] grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs font-sans text-[#2e2c29]">
                                 {amenities.map((amenity, idx) => {
@@ -287,7 +329,7 @@ export function SuiteCard({
                                             key={`${amenity.label}-${idx}`}
                                             className="flex items-center gap-2.5"
                                         >
-                                            <span className="w-6 h-6 -md bg-[#f6f2ea] border border-[#ded9ce] flex items-center justify-center text-[#8e763b] shrink-0">
+                                            <span className="w-6 h-6 bg-[#f6f2ea] border border-[#ded9ce] flex items-center justify-center text-[#8e763b] shrink-0">
                                                 <IconComponent
                                                     size={13}
                                                     strokeWidth={1.6}
@@ -307,18 +349,28 @@ export function SuiteCard({
 
                     {/* Dual Action Buttons */}
                     <div className="mt-8 pt-5 border-t border-[#eeeae2] flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-                        <Link
-                            href={`/checkout?accommodation=${slug || id}&checkInDate=${checkInDate}&checkOutDate=${checkOutDate}&nightsCount=${nightsCount}&guestsCount=${guestsCount}`}
-                            onClick={onPrimaryAction}
-                            className="flex-1 inline-flex items-center justify-center gap-1.5 px-6 py-3.5 bg-[#1f1e1d] hover:bg-[#343230] text-white font-sans text-[11px] font-semibold uppercase tracking-[0.2em] -xl transition-all duration-200 shadow-sm text-center"
-                        >
-                            <span>{primaryCtaLabel}</span>
-                            <span className="ml-1">→</span>
-                        </Link>
+                        {isOccupied ? (
+                            <button
+                                type="button"
+                                disabled
+                                className="flex-1 inline-flex items-center justify-center gap-1.5 px-6 py-3.5 bg-[#d6d1c7] text-[#6e6b64] font-sans text-[11px] font-semibold uppercase tracking-[0.2em] cursor-not-allowed text-center"
+                            >
+                                <span>Unavailable for Dates</span>
+                            </button>
+                        ) : (
+                            <Link
+                                href={`/checkout?accommodation=${slug || id}&checkInDate=${checkInDate}&checkOutDate=${checkOutDate}&nightsCount=${nightsCount}&guestsCount=${guestsCount}`}
+                                onClick={onPrimaryAction}
+                                className="flex-1 inline-flex items-center justify-center gap-1.5 px-6 py-3.5 bg-[#1f1e1d] hover:bg-[#343230] text-white font-sans text-[11px] font-semibold uppercase tracking-[0.2em] transition-all duration-200 shadow-sm text-center"
+                            >
+                                <span>{primaryCtaLabel}</span>
+                                <span className="ml-1">→</span>
+                            </Link>
+                        )}
                         <Link
                             href={`/accommodations/${slug || id}?checkInDate=${checkInDate}&checkOutDate=${checkOutDate}&nightsCount=${nightsCount}&guestsCount=${guestsCount}`}
                             onClick={onSecondaryAction}
-                            className="inline-flex items-center justify-center px-6 py-3.5 bg-white hover:bg-[#f6f2ea] text-[#2c2a26] border border-[#ded9ce] font-sans text-[11px] font-medium uppercase tracking-[0.18em] -xl transition-all duration-200 text-center shadow-2xs"
+                            className="inline-flex items-center justify-center px-6 py-3.5 bg-white hover:bg-[#f6f2ea] text-[#2c2a26] border border-[#ded9ce] font-sans text-[11px] font-medium uppercase tracking-[0.18em] transition-all duration-200 text-center shadow-2xs"
                         >
                             {secondaryCtaLabel}
                         </Link>
@@ -346,27 +398,31 @@ export function SuiteCard({
                         className="object-cover object-center transform transition-transform duration-700 ease-out group-hover:scale-105"
                     />
 
-                    {/* Gradient overlay */}
                     <div className="absolute inset-0 bg-linear-to-t from-black/70 via-black/15 to-transparent pointer-events-none" />
 
                     {/* Top Badges */}
                     <div className="absolute top-3.5 left-3.5 z-10 flex flex-wrap items-center gap-1.5">
                         {resolvedBadge && (
-                            <span className="px-2.5 py-1 bg-[#8e763b]/95 backdrop-blur-md -md text-[9px] font-sans font-semibold uppercase tracking-[0.18em] text-white shadow-xs">
+                            <span className="px-2.5 py-1 bg-[#8e763b]/95 backdrop-blur-md text-[9px] font-sans font-semibold uppercase tracking-[0.18em] text-white shadow-xs">
                                 {resolvedBadge}
                             </span>
                         )}
                         {resolvedElevation && (
-                            <span className="px-2.5 py-1 bg-white/90 backdrop-blur-md -md text-[9px] font-sans font-semibold uppercase tracking-[0.16em] text-[#2c2a26] shadow-xs">
+                            <span className="px-2.5 py-1 bg-white/90 backdrop-blur-md text-[9px] font-sans font-semibold uppercase tracking-[0.16em] text-[#2c2a26] shadow-xs">
                                 {resolvedElevation}
+                            </span>
+                        )}
+                        {isOccupied && (
+                            <span className="px-2.5 py-1 bg-[#1f1e1d]/90 backdrop-blur-md text-[9px] font-mono font-semibold uppercase tracking-[0.16em] text-[#e5c16c] shadow-xs">
+                                OCCUPIED
                             </span>
                         )}
                     </div>
 
-                    {/* Bottom Overlay Row: Feature Indicator (Left) & Price Tag (Right) */}
+                    {/* Bottom Overlay Row */}
                     <div className="absolute bottom-3 left-3 right-3 z-10 flex items-end justify-between gap-2 text-white">
                         {featureOverlayText ? (
-                            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 -md bg-black/60 backdrop-blur-md text-[10px] font-sans font-medium tracking-wide">
+                            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-black/60 backdrop-blur-md text-[10px] font-sans font-medium tracking-wide">
                                 {featureOverlayIcon || (
                                     <svg className="w-3.5 h-3.5 text-[#bfa76f]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                                         <path d="M2 12h20M2 17h20M2 7h20" />
@@ -375,13 +431,13 @@ export function SuiteCard({
                                 <span>{featureOverlayText}</span>
                             </div>
                         ) : resolvedPrivilegeNotice ? (
-                            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 -md bg-black/60 backdrop-blur-md text-[10px] font-sans font-medium text-white/95">
+                            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-black/60 backdrop-blur-md text-[10px] font-sans font-medium text-white/95">
                                 <span className="w-1.5 h-1.5 rounded-full bg-[#bfa76f]" />
                                 <span className="truncate max-w-42.5">{resolvedPrivilegeNotice}</span>
                             </div>
                         ) : null}
 
-                        <div className="text-right bg-black/70 backdrop-blur-md px-3 py-1.5 -xl ml-auto border border-white/10">
+                        <div className="text-right bg-black/70 backdrop-blur-md px-3 py-1.5 ml-auto border border-white/10">
                             <span className="font-serif text-lg sm:text-xl font-bold leading-none block text-white">
                                 {symbol}{pricePerNight.toLocaleString()}
                             </span>
@@ -397,6 +453,19 @@ export function SuiteCard({
                     <h4 className="font-serif text-xl sm:text-2xl text-[#1f1e1d] font-normal tracking-tight group-hover:text-[#8e763b] transition-colors">
                         {name}
                     </h4>
+
+                    {/* Reservation Conflict Notice */}
+                    {conflictingRange && (
+                        <div className="mt-3 p-2.5 bg-[#fdf2f2] border border-[#f5c2c2] text-[#7f1d1d]">
+                            <span className="block text-[8.5px] font-mono font-semibold uppercase tracking-[0.18em] text-[#9e3f3f]">
+                                RESERVATION ADVISORY
+                            </span>
+                            <p className="text-[11px] font-sans mt-0.5 leading-snug">
+                                Reserved from {formatShortDate(conflictingRange.checkIn)} –{' '}
+                                {formatShortDate(conflictingRange.checkOut)}. Please select alternate dates.
+                            </p>
+                        </div>
+                    )}
 
                     {resolvedSpecs && (
                         <p className="mt-1.5 text-xs font-sans text-[#78756d] leading-snug">
@@ -414,7 +483,6 @@ export function SuiteCard({
                         {description}
                     </p>
 
-                    {/* Features Micro-List */}
                     {features.length > 0 && (
                         <div className="mt-4 pt-3 border-t border-[#f0ece3] space-y-1">
                             {features.slice(0, 2).map((feat, idx) => (
@@ -426,14 +494,13 @@ export function SuiteCard({
                         </div>
                     )}
 
-                    {/* Pill Tags / Sensory Badges */}
                     {activePillTags.length > 0 && (
                         <div className="mt-4 flex flex-wrap gap-1.5">
                             {activePillTags.map(function (tag, idx) {
                                 return (
                                     <span
                                         key={idx}
-                                        className="px-2.5 py-1 bg-[#f6f3ee] border border-[#e8e4dc] -md text-[9px] font-mono font-medium uppercase tracking-[0.16em] text-[#55524d]"
+                                        className="px-2.5 py-1 bg-[#f6f3ee] border border-[#e8e4dc] text-[9px] font-mono font-medium uppercase tracking-[0.16em] text-[#55524d]"
                                     >
                                         {tag}
                                     </span>
@@ -446,19 +513,29 @@ export function SuiteCard({
 
             {/* Bottom Actions Row */}
             <div className="px-6 pb-6 pt-3 flex items-center justify-between gap-3 border-t border-[#f2ede4] mt-2">
-                <Link
-                    href={`/checkout?accommodation=${slug || id}&checkInDate=${checkInDate}&checkOutDate=${checkOutDate}&nightsCount=${nightsCount}&guestsCount=${guestsCount}`}
-                    onClick={onPrimaryAction}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-3 bg-[#1f1e1d] hover:bg-[#343230] text-white font-sans text-[10px] font-semibold uppercase tracking-[0.2em] -xl transition-all duration-200 shadow-sm text-center"
-                >
-                    <span>{primaryCtaLabel}</span>
-                    <span className="ml-1">→</span>
-                </Link>
+                {isOccupied ? (
+                    <button
+                        type="button"
+                        disabled
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-3 bg-[#d6d1c7] text-[#6e6b64] font-sans text-[10px] font-semibold uppercase tracking-[0.2em] cursor-not-allowed text-center"
+                    >
+                        <span>Unavailable</span>
+                    </button>
+                ) : (
+                    <Link
+                        href={`/checkout?accommodation=${slug || id}&checkInDate=${checkInDate}&checkOutDate=${checkOutDate}&nightsCount=${nightsCount}&guestsCount=${guestsCount}`}
+                        onClick={onPrimaryAction}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-3 bg-[#1f1e1d] hover:bg-[#343230] text-white font-sans text-[10px] font-semibold uppercase tracking-[0.2em] transition-all duration-200 shadow-sm text-center"
+                    >
+                        <span>{primaryCtaLabel}</span>
+                        <span className="ml-1">→</span>
+                    </Link>
+                )}
 
                 <Link
                     href={`/accommodations/${slug || id}?checkInDate=${checkInDate}&checkOutDate=${checkOutDate}&nightsCount=${nightsCount}&guestsCount=${guestsCount}`}
                     onClick={onSecondaryAction}
-                    className="inline-flex items-center justify-center px-4 py-3 bg-[#f6f3ee] hover:bg-[#eeeae2] text-[#2c2a26] border border-[#ded9ce] font-sans text-[10px] font-medium uppercase tracking-[0.18em] -xl transition-all duration-200 text-center"
+                    className="inline-flex items-center justify-center px-4 py-3 bg-[#f6f3ee] hover:bg-[#eeeae2] text-[#2c2a26] border border-[#ded9ce] font-sans text-[10px] font-medium uppercase tracking-[0.18em] transition-all duration-200 text-center"
                 >
                     {secondaryCtaLabel}
                 </Link>

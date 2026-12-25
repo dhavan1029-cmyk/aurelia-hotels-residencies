@@ -14,6 +14,21 @@ export type AccommodationCategoryWithSanctuary = Prisma.AccommodationCategoryGet
                 code: true;
             };
         };
+        roomUnits: {
+            where: { maintenanceFlag: false };
+            select: { id: true };
+        };
+        bookings: {
+            where: {
+                bookingType: 'ACCOMMODATION';
+                status: { in: ['CONFIRMED', 'CHECKED_IN', 'GUARANTEED'] };
+                checkOutDate: { gte: Date };
+            };
+            select: {
+                checkInDate: true;
+                checkOutDate: true;
+            };
+        };
     };
 }>;
 

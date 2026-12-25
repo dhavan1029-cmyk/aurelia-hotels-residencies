@@ -1,73 +1,60 @@
-import { notFound } from 'next/navigation';
+import { Prisma } from '@/app/generated/prisma/client';
 import { AccommodationGallerySection } from '@/components/hotel/accommodations/AccommodationGallerySection';
 import { AccommodationNarrativeAndFloorplanSection } from '@/components/hotel/accommodations/AccommodationNarrative';
 import { AccommodationBookingRail } from '@/components/hotel/accommodations/AccommodationBookingRail';
 import { PrivilegesAndPoliciesSection } from '@/components/hotel/accommodations/PrivilegesAndPolicies';
 import { AccommodationArchitecturalSiblingsSection } from '@/components/hotel/accommodations/ArchitecturalSiblingsSection';
 import { Footer } from '@/components/layout/Footer';
-import { prisma } from '@/lib/config/prisma';
+import type { BookedDateRange } from '@/lib/utils/availability';
 import {
     BasicAccommodationBookingParams,
     mapAccommodationDetails,
     mapAccommodationSiblings,
 } from '@/lib/hotel/mappers/AccommodationDetailsMapper';
 
+export type AccommodationWithSanctuaryPayload = Prisma.AccommodationCategoryGetPayload<{
+    include: {
+        roomUnits: true;
+        sanctuary: {
+            select: {
+                id: true;
+                name: true;
+                slug: true;
+                code: true;
+                arrivalGuide: true;
+                accommodations: {
+                    include: {
+                        roomUnits: true;
+                    };
+                };
+            };
+        };
+    };
+}>;
+
 interface PageProps {
-    slug: string;
+    accommodation: AccommodationWithSanctuaryPayload;
     bookingParams?: BasicAccommodationBookingParams;
+    bookedRanges?: BookedDateRange[];
 }
 
-export function getISODateAhead(days: number): string {
-    const date = new Date();
-    date.setDate(date.getDate() + days);
-
-    return date.toISOString();
-}
-
-export async function AccommodationDetailsPage({ slug, bookingParams }: PageProps) {
-    // 1. Fetch current accommodation along with its sanctuary & all sanctuary sibling accommodations
-    const accommodation = await prisma.accommodationCategory.findUnique({
-        where: {
-            slug,
-        },
-        include: {
-            roomUnits: true,
-            sanctuary: {
-                select: {
-                    id: true,
-                    name: true,
-                    slug: true,
-                    code: true,
-                    arrivalGuide: true,
-                    // Fetch sibling suites belonging to this same sanctuary
-                    accommodations: {
-                        include: {
-                            roomUnits: true,
-                        },
-                    },
-                },
-            },
-        },
-    });
-
-    if (!accommodation) {
-        notFound();
-    }
-
-    // 2. Map accommodation details with active booking context (dates, guests, nights)
+export function AccommodationDetailsPage({
+    accommodation,
+    bookingParams,
+    bookedRanges = [],
+}: PageProps) {
     const accommodationDetails = mapAccommodationDetails(accommodation, {
         bookingContext: bookingParams,
     });
 
-    const { gallery, narrativeAndFloorplan, privilegesAndPolicies, rateBreakdown } = accommodationDetails;
+    const { gallery, narrativeAndFloorplan, privilegesAndPolicies, rateBreakdown } =
+        accommodationDetails;
 
-    // 3. Map sibling accommodations (excluding the current one)
     const siblings = mapAccommodationSiblings(
         accommodation.sanctuary.accommodations || [],
         accommodation.id,
         accommodation.sanctuary.name
     );
-
 
     return (
         <main className="bg-[#fcf9f4] min-h-screen text-[#1f1e1d]">
@@ -94,6 +81,7 @@ export async function AccommodationDetailsPage({ slug, bookingParams }: PageProp
                             sanctuarySlug={accommodation.sanctuary.slug}
                             suiteSlug={accommodation.slug}
                             data={rateBreakdown}
+                            bookedRanges={bookedRanges}
                         />
                     </div>
                 </div>
@@ -101,7 +89,11 @@ export async function AccommodationDetailsPage({ slug, bookingParams }: PageProp
 
             {/* Sibling Sanctuaries Carousel / Grid */}
             {siblings.length > 0 && (
-                <AccommodationArchitecturalSiblingsSection data={siblings} />
+                <AccommodationArchitecturalSiblingsSection 
+                    data={siblings}
+                    currentSanctuaryName={accommodation.sanctuary.name}
+                    bookingParams={bookingParams} 
+                />
             )}
 
             {/* Persistent Platform Footer */}

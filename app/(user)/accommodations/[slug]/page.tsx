@@ -1,5 +1,14 @@
 import { notFound } from 'next/navigation';
-import { AccommodationDetailsPage } from '@/components/pages/hotel/AccommodationDetails';
+import { Prisma } from '@/app/generated/prisma/client';
+import { prisma } from '@/lib/config/prisma';
+import {
+    computeCategoryBookedRanges,
+    type BookedDateRange,
+} from '@/lib/utils/availability';
+import {
+    AccommodationDetailsPage,
+    type AccommodationWithSanctuaryPayload,
+} from '@/components/pages/hotel/AccommodationDetails';
 
 export interface AccommodationDetailsPageProps {
     params: Promise<{ slug: string }>;
@@ -47,18 +56,15 @@ async function resolveBookingParams(
         guestsCount?: string;
         adults?: string;
     }>
- ) {
+) {
     const resolved = await rawSearchParams;
 
-    // Gracefully normalize either naming convention across Aurelia components
-    const checkInDate = resolved.checkInDate ||  '';
-    const checkOutDate = resolved.checkOutDate ||  '';
+    const checkInDate = resolved.checkInDate || resolved.checkIn || '';
+    const checkOutDate = resolved.checkOutDate || resolved.checkOut || '';
 
-    // Determine patron party size (defaulting to 2)
     const rawGuests = resolved.guestsCount || resolved.adults;
     const guestsCount = rawGuests && !isNaN(Number(rawGuests)) ? Math.max(1, Number(rawGuests)) : 2;
 
-    // Determine nights: compute from ISO dates if available, fallback to query param or default 5 nights
     let nightsCount = 5;
     if (checkInDate && checkOutDate) {
         const computed = calculateNights(checkInDate, checkOutDate);
@@ -66,7 +72,7 @@ async function resolveBookingParams(
             nightsCount = computed;
         }
     } else {
-        const rawNights = resolved.nightsCount;
+        const rawNights = resolved.nightsCount || resolved.nights;
         if (rawNights && !isNaN(Number(rawNights))) {
             nightsCount = Math.max(1, Number(rawNights));
         }
@@ -90,12 +96,68 @@ export default async function AccommodationDetails({
         notFound();
     }
 
-    const bookingParams = await resolveBookingParams(searchParams);
+    const [bookingParams, accommodation]: [
+        Awaited<ReturnType<typeof resolveBookingParams>>,
+        AccommodationWithSanctuaryPayload | null,
+    ] = await Promise.all([
+        resolveBookingParams(searchParams),
+        prisma.accommodationCategory.findUnique({
+            where: { slug },
+            include: {
+                roomUnits: true,
+                sanctuary: {
+                    select: {
+                        id: true,
+                        name: true,
+                        slug: true,
+                        code: true,
+                        arrivalGuide: true,
+                        accommodations: {
+                            include: {
+                                roomUnits: true,
+                            },
+                        },
+                    },
+                },
+            },
+        }),
+    ]);
+
+    if (!accommodation) {
+        notFound();
+    }
+
+    const [activeUnitsCount, activeBookings] = await Promise.all([
+        prisma.roomUnit.count({
+            where: {
+                accommodationId: accommodation.id,
+                maintenanceFlag: false,
+            },
+        }),
+        prisma.booking.findMany({
+            where: {
+                accommodationId: accommodation.id,
+                bookingType: 'ACCOMMODATION',
+                status: { in: ['CONFIRMED', 'CHECKED_IN', 'GUARANTEED'] },
+                checkOutDate: { gte: new Date() },
+            },
+            select: {
+                checkInDate: true,
+                checkOutDate: true,
+            },
+        }),
+    ]);
+
+    const bookedRanges: BookedDateRange[] = computeCategoryBookedRanges(
+        activeUnitsCount,
+        activeBookings
+    );
 
     return (
         <AccommodationDetailsPage
-            slug={slug}
+            accommodation={accommodation}
             bookingParams={bookingParams}
+            bookedRanges={bookedRanges}
         />
     );
 }

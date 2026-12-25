@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import type { BookedDateRange } from '@/lib/utils/availability';
 
 export interface DateRangeCalendarProps {
     isOpen: boolean;
@@ -9,6 +10,7 @@ export interface DateRangeCalendarProps {
     checkOut: string | null;      // ISO format: 'YYYY-MM-DD'
     onApplyDates: (range: { checkIn: string; checkOut: string; nights: number }) => void;
     onClearDates?: () => void;
+    bookedRanges?: BookedDateRange[];
     minStayNights?: number;       // default 1
     maxStayNights?: number;       // default 90
     maxDate?: string | Date;      // Upper booking horizon (defaults to 18 months ahead)
@@ -34,8 +36,10 @@ export function toISODate(date: Date): string {
 export function formatDateDisplay(isoString: string | null): string {
     if (
         !isoString ||
-        (new Set(['check in', 'check out', 'add date'])).has(isoString.toLowerCase())
-    ) return 'Add date';
+        new Set(['check in', 'check out', 'add date']).has(isoString.toLowerCase())
+    ) {
+        return 'Add date';
+    }
 
     const [year, month, day] = isoString.split('-').map(Number);
     const date = new Date(year, month - 1, day);
@@ -43,6 +47,15 @@ export function formatDateDisplay(isoString: string | null): string {
         month: 'short',
         day: 'numeric',
         year: 'numeric',
+    });
+}
+
+function formatShortDate(isoString: string): string {
+    const [year, month, day] = isoString.split('-').map(Number);
+    const date = new Date(year, month - 1, day);
+    return date.toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
     });
 }
 
@@ -83,6 +96,7 @@ export function DateRangeCalendar({
     maxStayNights = 90,
     maxDate,
     initialMonth,
+    bookedRanges = [],
     compact = false,
     className = '',
 }: DateRangeCalendarProps) {
@@ -161,7 +175,6 @@ export function DateRangeCalendar({
         [isOpen, onClose]
     );
 
-    // Baseline: Today at 00:00:00
     const today = useMemo(function () {
         const d = new Date();
         d.setHours(0, 0, 0, 0);
@@ -172,7 +185,6 @@ export function DateRangeCalendar({
         return toISODate(today);
     }, [today]);
 
-    // Maximum Horizon Calculation (18 Months from today if not specified)
     const effectiveMaxDate = useMemo(function () {
         if (maxDate) {
             if (typeof maxDate === 'string') {
@@ -180,7 +192,6 @@ export function DateRangeCalendar({
             }
             return maxDate;
         }
-        // Default: Exactly 18 calendar months ahead
         const limit = new Date(today);
         limit.setMonth(limit.getMonth() + 18);
         return limit;
@@ -204,7 +215,6 @@ export function DateRangeCalendar({
         [viewDate]
     );
 
-    // Navigation Boundary Checks
     const isPrevDisabled = useMemo(
         function () {
             const currentMonthFirst = new Date(today.getFullYear(), today.getMonth(), 1);
@@ -220,14 +230,12 @@ export function DateRangeCalendar({
                 effectiveMaxDate.getMonth(),
                 1
             );
-            // In dual-month mode, month2 is the leading boundary; in compact, month1 is the boundary
             const leadingMonth = compact ? month1 : month2;
             return leadingMonth >= maxMonthFirst;
         },
         [compact, month1, month2, effectiveMaxDate]
     );
 
-    // Month Navigation Handlers
     function handlePrevMonth() {
         if (isPrevDisabled) return;
         setViewDate(function (curr) {
@@ -241,22 +249,6 @@ export function DateRangeCalendar({
             return new Date(curr.getFullYear(), curr.getMonth() + 1, 1);
         });
     }
-
-    const nightsCount = useMemo(
-        function () {
-            if (pendingCheckIn && pendingCheckOut) {
-                return calculateNights(pendingCheckIn, pendingCheckOut);
-            }
-            return 0;
-        },
-        [pendingCheckIn, pendingCheckOut]
-    );
-
-    const isValidRange =
-        pendingCheckIn &&
-        pendingCheckOut &&
-        nightsCount >= minStayNights &&
-        nightsCount <= maxStayNights;
 
     function isDatePast(dateIso: string): boolean {
         return dateIso < todayIso;
@@ -272,13 +264,80 @@ export function DateRangeCalendar({
         return nights > maxStayNights;
     }
 
-    // Cell Click Interaction Protocol
+    function isDateBooked(dateIso: string): boolean {
+        for (const range of bookedRanges) {
+            if (dateIso >= range.checkIn && dateIso < range.checkOut) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function doesRangeOverlapBooked(startIso: string, endIso: string): boolean {
+        for (const range of bookedRanges) {
+            if (startIso < range.checkOut && endIso > range.checkIn) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Detect if the current pending selection conflicts with any reserved range
+    const conflictingRange = useMemo(
+        function () {
+            if (pendingCheckIn && pendingCheckOut) {
+                for (const range of bookedRanges) {
+                    if (pendingCheckIn < range.checkOut && pendingCheckOut > range.checkIn) {
+                        return range;
+                    }
+                }
+            }
+            if (pendingCheckIn) {
+                for (const range of bookedRanges) {
+                    if (pendingCheckIn >= range.checkIn && pendingCheckIn < range.checkOut) {
+                        return range;
+                    }
+                }
+            }
+            if (pendingCheckOut) {
+                for (const range of bookedRanges) {
+                    if (pendingCheckOut > range.checkIn && pendingCheckOut <= range.checkOut) {
+                        return range;
+                    }
+                }
+            }
+            return null;
+        },
+        [pendingCheckIn, pendingCheckOut, bookedRanges]
+    );
+
+    const nightsCount = useMemo(
+        function () {
+            if (pendingCheckIn && pendingCheckOut) {
+                return calculateNights(pendingCheckIn, pendingCheckOut);
+            }
+            return 0;
+        },
+        [pendingCheckIn, pendingCheckOut]
+    );
+
+    const isValidRange =
+        Boolean(pendingCheckIn) &&
+        Boolean(pendingCheckOut) &&
+        nightsCount >= minStayNights &&
+        nightsCount <= maxStayNights &&
+        !conflictingRange;
+
     function handleDateClick(dateIso: string) {
         if (isDatePast(dateIso) || isDateBeyondMax(dateIso)) return;
 
         if (activeField === 'checkIn') {
+            if (isDateBooked(dateIso)) return;
             setPendingCheckIn(dateIso);
-            if (pendingCheckOut && dateIso >= pendingCheckOut) {
+            if (
+                pendingCheckOut &&
+                (dateIso >= pendingCheckOut || doesRangeOverlapBooked(dateIso, pendingCheckOut))
+            ) {
                 setPendingCheckOut(null);
             }
             setActiveField('checkOut');
@@ -287,19 +346,21 @@ export function DateRangeCalendar({
 
         if (activeField === 'checkOut') {
             if (!pendingCheckIn) {
+                if (isDateBooked(dateIso)) return;
                 setPendingCheckIn(dateIso);
                 setActiveField('checkOut');
                 return;
             }
 
             if (dateIso <= pendingCheckIn) {
+                if (isDateBooked(dateIso)) return;
                 setPendingCheckIn(dateIso);
                 setPendingCheckOut(null);
                 setActiveField('checkOut');
                 return;
             }
 
-            if (isDateExceedingMax(dateIso)) {
+            if (isDateExceedingMax(dateIso) || doesRangeOverlapBooked(pendingCheckIn, dateIso)) {
                 return;
             }
 
@@ -326,7 +387,6 @@ export function DateRangeCalendar({
         onClose();
     }
 
-    // Render Month Calendar Grid
     function renderMonthGrid(monthDate: Date) {
         const year = monthDate.getFullYear();
         const monthIndex = monthDate.getMonth();
@@ -339,12 +399,14 @@ export function DateRangeCalendar({
         const lastDayOfMonth = new Date(year, monthIndex + 1, 0);
         const daysInMonth = lastDayOfMonth.getDate();
 
-        // Monday-based indexing: Sunday=0 -> 6, Monday=1 -> 0, etc.
         const startingDayOfWeek = (firstDayOfMonth.getDay() + 6) % 7;
 
         const cells = [];
-        for (let i = 0; i < startingDayOfWeek; i++) {
-            cells.push(<div key={`empty-${i}`} className="w-8 h-8 sm:w-8.5 sm:h-8.5" />);
+
+        for (let empty = 0; empty < startingDayOfWeek; empty++) {
+            cells.push(
+                <div key={`empty-${year}-${monthIndex}-${empty}`} className="w-8 h-8 sm:w-8.5 sm:h-8.5" />
+            );
         }
 
         for (let day = 1; day <= daysInMonth; day++) {
@@ -358,6 +420,13 @@ export function DateRangeCalendar({
             const isCheckOut = dateIso === pendingCheckOut;
             const isExceedingMax = activeField === 'checkOut' && isDateExceedingMax(dateIso);
 
+            const isStrictlyReserved = isDateBooked(dateIso);
+            const isOverlapBlocked =
+                activeField === 'checkOut' &&
+                Boolean(pendingCheckIn) &&
+                dateIso > (pendingCheckIn || '') &&
+                doesRangeOverlapBooked(pendingCheckIn || '', dateIso);
+
             const effectiveEnd =
                 pendingCheckOut ||
                 (activeField === 'checkOut' && hoveredDate && hoveredDate > (pendingCheckIn || '')
@@ -370,15 +439,21 @@ export function DateRangeCalendar({
                 dateIso > pendingCheckIn &&
                 dateIso < effectiveEnd;
 
-            const isDisabled = isPast || isBeyondMax || isExceedingMax;
+            const isDisabled =
+                isPast || isBeyondMax || isExceedingMax || isStrictlyReserved || isOverlapBlocked;
 
             let cellStyle = 'text-[#1f1e1d] hover:bg-[#eeeae2]';
             let containerBg = 'bg-transparent';
 
-            if (isCheckIn) {
-                cellStyle = 'bg-[#8e763b] text-white font-semibold shadow-xs';
-            } else if (isCheckOut) {
-                cellStyle = 'bg-[#8e763b] text-white font-semibold shadow-xs';
+            if (isCheckIn || isCheckOut) {
+                cellStyle = conflictingRange
+                    ? 'bg-[#7f1d1d] text-white font-semibold shadow-xs'
+                    : 'bg-[#8e763b] text-white font-semibold shadow-xs';
+            } else if (isStrictlyReserved) {
+                // Dark-colored reserved dates
+                cellStyle =
+                    'bg-[#2c2a26] text-[#a4a098] line-through cursor-not-allowed hover:bg-[#2c2a26]';
+                containerBg = 'bg-transparent';
             } else if (isInRange) {
                 cellStyle = 'text-[#1f1e1d] font-medium';
                 containerBg = 'bg-[#8e763b]/15';
@@ -386,7 +461,7 @@ export function DateRangeCalendar({
                 cellStyle = 'text-[#8e763b] font-bold border border-[#8e763b]/40 hover:bg-[#eeeae2]';
             }
 
-            if (isDisabled) {
+            if (isDisabled && !isStrictlyReserved && !isCheckIn && !isCheckOut) {
                 cellStyle = 'text-[#b3aba0] opacity-35 cursor-not-allowed hover:bg-transparent';
                 containerBg = 'bg-transparent';
             }
@@ -411,10 +486,10 @@ export function DateRangeCalendar({
                             setHoveredDate(null);
                         }}
                         aria-label={`${dateObj.toLocaleDateString('en-US', { dateStyle: 'full' })}${
-                            isCheckIn ? ' - Selected Check-in' : ''
-                        }${isCheckOut ? ' - Selected Check-out' : ''}${
-                            isBeyondMax ? ' - Outside 18-month reservation horizon' : ''
-                        }`}
+                            isStrictlyReserved ? ' - Reserved' : ''
+                        }${isCheckIn ? ' - Selected Check-in' : ''}${
+                            isCheckOut ? ' - Selected Check-out' : ''
+                        }${isBeyondMax ? ' - Outside 18-month reservation horizon' : ''}`}
                         className={`w-7.5 h-7.5 sm:w-8 sm:h-8 flex items-center justify-center font-sans text-[11px] sm:text-xs transition-colors duration-150 cursor-pointer ${cellStyle}`}
                     >
                         <span>{day}</span>
@@ -424,7 +499,7 @@ export function DateRangeCalendar({
         }
 
         return (
-            <div className="w-full flex flex-col space-y-2.5">
+            <div className="w-full flex flex-col space-y-2.5 relative z-50">
                 <div className="text-center">
                     <h4 className="font-serif text-sm sm:text-base font-medium text-[#1f1e1d] tracking-tight">
                         {monthTitle}
@@ -489,6 +564,28 @@ export function DateRangeCalendar({
                 </button>
             </div>
 
+            {/* Strong Conflict Warning Banner */}
+            {conflictingRange && (
+                <div className="mt-3 p-2.5 bg-[#fdf2f2] border border-[#f5c2c2] text-[#7f1d1d] flex items-start gap-2">
+                    <svg
+                        className="w-4 h-4 shrink-0 mt-0.5 text-[#9e3f3f]"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                    >
+                        <circle cx="12" cy="12" r="10" />
+                        <line x1="12" y1="8" x2="12" y2="12" />
+                        <line x1="12" y1="16" x2="12.01" y2="16" />
+                    </svg>
+                    <p className="text-[11px] font-sans leading-snug">
+                        <strong className="font-semibold">Unavailable Horizon:</strong>{' '}
+                        Reserved from {formatShortDate(conflictingRange.checkIn)} –{' '}
+                        {formatShortDate(conflictingRange.checkOut)}. Please select alternate dates.
+                    </p>
+                </div>
+            )}
+
             {/* Selection Tiles (Check-In / Check-Out) */}
             <div className="py-3 border-b border-[#f2ede4] space-y-2">
                 <div className="grid grid-cols-2 gap-2">
@@ -544,7 +641,11 @@ export function DateRangeCalendar({
                         </div>
                     ) : (
                         <span className="text-[10px] text-[#78756e] italic">
-                            {pendingCheckIn && !pendingCheckOut ? 'Now select departure date' : 'Select arrival date within 18 months'}
+                            {conflictingRange
+                                ? 'Clear or adjust dates to resolve conflict'
+                                : pendingCheckIn && !pendingCheckOut
+                                ? 'Now select departure date'
+                                : 'Select arrival date within 18 months'}
                         </span>
                     )}
                 </div>
@@ -594,8 +695,20 @@ export function DateRangeCalendar({
                 )}
             </div>
 
+            {/* Legend */}
+            <div className="mt-2 pt-2 border-t border-[#f2ede4] flex items-center justify-center gap-4 text-[9.5px] font-mono text-[#78756e]">
+                <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 bg-[#2c2a26] inline-block" />
+                    RESERVED
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 bg-[#8e763b] inline-block" />
+                    SELECTED
+                </span>
+            </div>
+
             {/* Horizon Limit Note */}
-            <div className="px-1 py-1.5 bg-[#fcfaf7] border border-[#f0ece3] text-[9.5px] font-mono text-[#8e8a82] text-center">
+            <div className="mt-2 px-1 py-1.5 bg-[#fcfaf7] border border-[#f0ece3] text-[9.5px] font-mono text-[#8e8a82] text-center">
                 HORIZON LIMIT: {effectiveMaxDate.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })} • BEYOND 18 MONTHS ENCLAVE DESK INQUIRY REQUIRED
             </div>
 
@@ -633,4 +746,3 @@ export function DateRangeCalendar({
 }
 
 export default DateRangeCalendar;
-

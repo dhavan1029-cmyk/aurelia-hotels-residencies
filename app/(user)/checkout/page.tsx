@@ -14,6 +14,11 @@ import {
 import type { CheckoutAddOnOption } from '@/components/hotel/checkout/CheckoutSensoryAndAddOns';
 import type { FolioHostLiaison } from '@/components/hotel/checkout/CheckoutFolioRail';
 import { STRICT_COUNTRY_PLANS, type CountryIso2 } from '@/lib/data/phoneValidator';
+import {
+    toUtcIsoDate,
+    computeCategoryBookedRanges,
+    hasBookedDateOverlap,
+} from '@/lib/utils/availability';
 
 // ============================================================================
 // 1. TYPES & HELPERS
@@ -50,9 +55,38 @@ export default async function CheckoutPage({ searchParams }: CheckoutRouteProps)
         redirect('/accommodations?sanctuary=positano');
     }
 
-    const authenticatedUser = await getAuthenticatedUser({ include: {
-        primaryMajordomo: true, profile: true
-    } });
+    // 1. Validate ISO date format (YYYY-MM-DD)
+    const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+    const rawCheckIn = typeof params.checkInDate === 'string' ? params.checkInDate.trim() : '';
+    const rawCheckOut = typeof params.checkOutDate === 'string' ? params.checkOutDate.trim() : '';
+
+    const todayIso = toUtcIsoDate(new Date());
+
+    // Max 18-month booking horizon
+    const maxHorizonDate = new Date();
+    maxHorizonDate.setUTCMonth(maxHorizonDate.getUTCMonth() + 18);
+    const maxHorizonIso = toUtcIsoDate(maxHorizonDate);
+
+    const isValidCheckIn =
+        ISO_DATE_RE.test(rawCheckIn) &&
+        rawCheckIn >= todayIso &&
+        rawCheckIn <= maxHorizonIso;
+
+    const isValidCheckOut =
+        ISO_DATE_RE.test(rawCheckOut) &&
+        rawCheckOut > rawCheckIn &&
+        rawCheckOut <= maxHorizonIso;
+
+    if (!isValidCheckIn || !isValidCheckOut) {
+        redirect(`/accommodations/${suiteSlug}?error=invalid-dates`);
+    }
+
+    const authenticatedUser = await getAuthenticatedUser({
+        include: {
+            primaryMajordomo: true,
+            profile: true,
+        },
+    });
 
     if (
         authenticatedUser &&
@@ -92,10 +126,52 @@ export default async function CheckoutPage({ searchParams }: CheckoutRouteProps)
         redirect('/accommodations?sanctuary=positano');
     }
 
+    // 2. Validate guests count against accommodation capacity
+    const parsedGuests = Number(params.guestsCount);
+    const maxGuests = accommodation.maxOccupancy ?? 8;
+
+    if (!Number.isInteger(parsedGuests) || parsedGuests < 1 || parsedGuests > maxGuests) {
+        redirect(`/accommodations/${accommodation.slug}?error=invalid-guests`);
+    }
+
+    // 3. Fetch unit count & active bookings, then check for date conflicts
+    const [activeUnitsCount, activeBookings] = await Promise.all([
+        prisma.roomUnit.count({
+            where: {
+                accommodationId: accommodation.id,
+                isOccupied: true,
+            },
+        }),
+        prisma.booking.findMany({
+            where: {
+                bookingType: 'ACCOMMODATION',
+                status: { in: ['CONFIRMED', 'CHECKED_IN', 'GUARANTEED'] },
+                roomUnit: {
+                    accommodationId: accommodation.id,
+                },
+            },
+            select: {
+                checkInDate: true,
+                checkOutDate: true,
+            },
+        }),
+    ]);
+
+    const bookedRanges = computeCategoryBookedRanges(
+        activeUnitsCount,
+        activeBookings
+    );
+
+    if (hasBookedDateOverlap(rawCheckIn, rawCheckOut, bookedRanges)) {
+        redirect(
+            `/accommodations/${accommodation.slug}?checkIn=${rawCheckIn}&checkOut=${rawCheckOut}&error=dates-unavailable`
+        );
+    }
+
     const sanctuary = accommodation.sanctuary;
     const guestsCount = parsePositiveInt(params.guestsCount, 2);
-    const checkInDate = params.checkInDate?.trim() || null;
-    const checkOutDate = params.checkOutDate?.trim() || null;
+    const checkInDate = rawCheckIn;
+    const checkOutDate = rawCheckOut;
     const selectedRoomUnit = accommodation.roomUnits[0];
 
     const addOnOptions: CheckoutAddOnOption[] = sanctuary.experiences.map(function (exp) {
@@ -128,7 +204,6 @@ export default async function CheckoutPage({ searchParams }: CheckoutRouteProps)
         ? primaryMajordomo || sanctuary.staff[0] || null
         : null;
 
-    
     const conciergePhoneDisplay = sanctuary.contactPhone || '+39 089 875 11';
     const conciergeEmail = sanctuary.contactEmail || 'concierge@aureliahotels.com';
 
@@ -153,9 +228,6 @@ export default async function CheckoutPage({ searchParams }: CheckoutRouteProps)
               email: conciergeEmail,
               avatarUrl: `/sanctuaries/${sanctuary.slug}.png`,
           };
-
-          console.log(hostLiaison.avatarUrl)
-
 
     const profile = authenticatedUser?.profile;
 
@@ -223,6 +295,7 @@ export default async function CheckoutPage({ searchParams }: CheckoutRouteProps)
                     cleaningFee={accommodation.cleaningFee}
                     initialCheckInDate={checkInDate}
                     initialCheckOutDate={checkOutDate}
+                    bookedRanges={bookedRanges}
                     guestsCount={guestsCount}
                     addOnOptions={addOnOptions}
                     hostLiaison={hostLiaison}
