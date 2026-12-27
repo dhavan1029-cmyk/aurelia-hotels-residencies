@@ -45,12 +45,15 @@ export interface ExperienceCheckoutCoordinatorProps {
     activeStay: ActiveStayFolioInfo | null;
     eligibleStays?: ActiveStayFolioInfo[];
     departureSlots: DepartureSlotOption[];
+    slotBookingsByDate?: Record<string, Record<string, number>>;
     provisions: ExperienceProvisionOption[];
+    operatingDays?: number[];
+    fullyBookedDates?: string[];
     initialUser?: {
         name?: string;
         email?: string;
         phone?: string;
-        countryIso?: CountryIso2
+        countryIso?: CountryIso2;
     } | null;
 }
 
@@ -79,7 +82,10 @@ export function ExperienceCheckoutCoordinator({
     activeStay,
     eligibleStays = [],
     departureSlots,
+    slotBookingsByDate,
     provisions,
+    operatingDays,
+    fullyBookedDates,
     initialUser,
 }: ExperienceCheckoutCoordinatorProps) {
     const router = useRouter();
@@ -116,6 +122,14 @@ export function ExperienceCheckoutCoordinator({
     const stayCheckOutIso = resolvedStay?.checkOutIso || null;
     const initialDateIso = stayCheckInIso || new Date().toISOString().slice(0, 10);
 
+    const firstAvailableSlot =
+        departureSlots.find(function (s) {
+            return !s.isFull;
+        }) || departureSlots[0];
+
+    const defaultCountryIso: CountryIso2 = initialUser?.countryIso || 'GB';
+    const defaultCallingCode = STRICT_COUNTRY_PLANS[defaultCountryIso].callingCode;
+
     // 2. Scheduling & Form Values State
     const [formValues, setFormValues] = useState<ExperienceSchedulingFormValues>({
         selectedDateDisplay: formatEditorialDate(initialDateIso),
@@ -128,24 +142,21 @@ export function ExperienceCheckoutCoordinator({
         isDateLocked: false,
         guestsCount: Math.min(2, resolvedMaxGuests),
         maxGuests: resolvedMaxGuests,
-        selectedDepartureSlotId:
-            departureSlots[0]?.id || (isDining ? 'slot-twilight' : 'sunrise-calm'),
-        selectedProvisionIds: provisions[0]?.id ? [provisions[0].id] : [],
-        gastronomicDirectives: isDining
-            ? 'Severe shellfish precaution. Requesting quiet edge terrace table with Sommelier Gran Cru reserve decanted 30 minutes prior.'
-            : 'Chilled crystal flutes upon arrival. Patron enjoys organic citrus peels with sparkling mineral reserve.',
+        selectedDepartureSlotId: firstAvailableSlot?.id || '',
+        selectedProvisionIds: [],
+        gastronomicDirectives: '',
         tableSeatingPreference: isDining
             ? experience.seatingOptions?.[0]?.label || undefined
             : undefined,
-        leadPatronName: initialUser?.name || resolvedStay?.patronName || 'Julian Vane',
+        leadPatronName: initialUser?.name || resolvedStay?.patronName || '',
         sanctuaryResidence:
             resolvedStay?.suiteTitle ||
             (resolvedStay?.roomUnitNumber ? `Suite ${resolvedStay.roomUnitNumber}` : 'Non-Resident Patron'),
-        directPhoneCountryCode: STRICT_COUNTRY_PLANS[initialUser?.countryIso || 'GB'].callingCode,
-        directPhoneNumber: initialUser?.phone?.replace(STRICT_COUNTRY_PLANS[initialUser?.countryIso || 'GB'].callingCode, '') || '347 123 4567',
-        directPhoneIso: initialUser?.countryIso,
-        nauticalPassEmail: initialUser?.email || 'julian.vane@sovereign-patron.ch',
-        termsAccepted: true,
+        directPhoneCountryCode: defaultCallingCode,
+        directPhoneNumber: initialUser?.phone?.replace(defaultCallingCode, '').trim() || '',
+        directPhoneIso: defaultCountryIso,
+        nauticalPassEmail: initialUser?.email || '',
+        termsAccepted: false,
     });
 
     function handleSelectStay(folioNumber: string) {
@@ -217,7 +228,6 @@ export function ExperienceCheckoutCoordinator({
         return s.id === formValues.selectedDepartureSlotId;
     });
 
-
     const formattedShortDate = formValues.selectedDateIso
         ? new Date(`${formValues.selectedDateIso}T00:00:00`).toLocaleDateString('en-US', {
               weekday: 'short',
@@ -228,7 +238,7 @@ export function ExperienceCheckoutCoordinator({
 
     const departureDisplay = currentSlot
         ? `${formattedShortDate} • ${currentSlot.timeDisplay} ${currentSlot.label.split(' ')[0]}`
-        : `${formattedShortDate} • 08:30 AM Service`;
+        : `${formattedShortDate}`;
 
     // 5. Submit Handler
     function handleConfirmReservation() {
@@ -327,10 +337,13 @@ export function ExperienceCheckoutCoordinator({
                         diningDetails={diningDetails}
                         values={formValues}
                         departureSlots={departureSlots}
+                        slotBookingsByDate={slotBookingsByDate}
                         provisions={provisions}
                         currencySymbol={experience.currency}
                         minDateIso={settlementMode === 'INSCRIBE_ROOM_FOLIO' ? stayCheckInIso : null}
                         maxDateIso={settlementMode === 'INSCRIBE_ROOM_FOLIO' ? stayCheckOutIso : null}
+                        operatingDays={operatingDays}
+                        fullyBookedDates={fullyBookedDates}
                         onChange={handleFormChange}
                         disabled={isPending}
                     />
@@ -363,7 +376,7 @@ export function ExperienceCheckoutCoordinator({
                                 : 0
                         }
                         settlementMode={settlementMode}
-                        roomUnitNumber={resolvedStay?.roomUnitNumber || '402'}
+                        roomUnitNumber={resolvedStay?.roomUnitNumber || ''}
                         conciergePhoneDisplay="+39 089 875 111"
                         conciergePhoneTel="+39089875111"
                         currencySymbol={experience.currency}

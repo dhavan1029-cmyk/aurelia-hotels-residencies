@@ -4,7 +4,11 @@ import { prisma } from '@/lib/config/prisma';
 import { getAuthenticatedUser } from '@/lib/hotel/actions/auth';
 import { ExperienceCheckoutPage } from '@/components/pages/hotel/ExperienceCheckoutPage';
 import type { ActiveStayFolioInfo } from '@/components/hotel/experiences/checkout/ExperienceCheckoutHeader';
-import type { TableSeatingOption } from '@/components/hotel/experiences/checkout/ExperienceSchedulingForm';
+import type {
+    DepartureSlotOption,
+    ExperienceProvisionOption,
+    TableSeatingOption,
+} from '@/components/hotel/experiences/checkout/ExperienceSchedulingForm';
 import { getCurrencySymbol } from '@/lib/data/currencyCatalog';
 
 interface ExperienceCheckoutRouteProps {
@@ -17,6 +21,37 @@ interface ExperienceCheckoutRouteProps {
         date?: string;
         guests?: string;
     }>;
+}
+
+interface RawDailySlot {
+    id: string;
+    label: string;
+    maxCapacity: number;
+}
+
+interface RawOptionalAddOn {
+    id: string;
+    title: string;
+    description: string;
+    price: number;
+}
+
+function parseSlotTime24h(label: string): { time: string; timeDisplay: string } {
+    const match = label.match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
+    if (!match) {
+        return { time: '09:00', timeDisplay: '09:00 AM' };
+    }
+    let hours = parseInt(match[1], 10);
+    const minutes = match[2];
+    const period = match[3].toUpperCase();
+
+    if (period === 'PM' && hours < 12) hours += 12;
+    if (period === 'AM' && hours === 12) hours = 0;
+
+    return {
+        time: `${String(hours).padStart(2, '0')}:${minutes}`,
+        timeDisplay: `${match[1].padStart(2, '0')}:${minutes} ${period}`,
+    };
 }
 
 export default async function ExperienceCheckoutRoute({
@@ -36,27 +71,17 @@ export default async function ExperienceCheckoutRoute({
 
     if (venueSlug) {
         diningRecord = await prisma.diningVenue.findFirst({
-            where: {
-                slug: venueSlug,
-            },
-            include: {
-                sanctuary: true,
-            },
+            where: { slug: venueSlug },
+            include: { sanctuary: true },
         });
     }
 
-    if (!diningRecord) {
-        const querySlug = experienceSlug || 'private-riva-aquarama-faraglioni-capri';
+    if (!diningRecord && experienceSlug) {
         experienceRecord = await prisma.experience.findFirst({
             where: {
-                OR: [
-                    { slug: querySlug },
-                    { id: querySlug },
-                ],
+                OR: [{ slug: experienceSlug }, { id: experienceSlug }],
             },
-            include: {
-                sanctuary: true,
-            },
+            include: { sanctuary: true },
         });
     }
 
@@ -66,11 +91,11 @@ export default async function ExperienceCheckoutRoute({
 
     const isDining = Boolean(diningRecord);
     const activeItem = isDining ? diningRecord : experienceRecord!;
-    const sanctuaryName = activeItem.sanctuary?.name || 'Positano';
+    const sanctuaryName = activeItem.sanctuary?.name || '';
     const resolvedSanctuarySlug = activeItem.sanctuary?.slug || sanctuarySlug;
 
-    // 3. Resolve Patron Display Name Safely
-    let patronDisplayName = 'Julian Vane';
+    // 3. Resolve Patron Display Name Safely (No Mock Name Fallback)
+    let patronDisplayName = '';
     let patronPhone = '';
     let patronEmail = '';
 
@@ -79,12 +104,13 @@ export default async function ExperienceCheckoutRoute({
         patronPhone = (user as any).phoneNumber || (user as any).profile?.directPhone || '';
 
         const honorific = user.title;
-        const firstName = user.firstName || 'Esteemed';
-        const lastName = user.lastName || 'Patron';
+        const firstName = user.firstName || '';
+        const lastName = user.lastName || '';
+        const fullName = `${firstName} ${lastName}`.trim();
 
-        patronDisplayName = honorific
-            ? `${honorific} ${firstName} ${lastName}`.trim()
-            : `${firstName} ${lastName}`.trim();
+        patronDisplayName = honorific && fullName
+            ? `${honorific} ${fullName}`.trim()
+            : fullName;
     }
 
     // 4. Detect All Eligible Stay Folios at This Sanctuary for Authenticated Patron
@@ -120,16 +146,15 @@ export default async function ExperienceCheckoutRoute({
         }
 
         eligibleStays = stayBookings.map(function (stayBooking) {
-            const suiteName =
-                stayBooking.accommodationCategory?.name || 'Azure Master Ocean Suite';
-            const roomNum = stayBooking.roomUnit?.unitCode || '402';
+            const suiteName = stayBooking.accommodationCategory?.name || '';
+            const roomNum = stayBooking.roomUnit?.unitCode || '';
             const checkInIso = stayBooking.checkInDate.toISOString().slice(0, 10);
             const checkOutIso = stayBooking.checkOutDate.toISOString().slice(0, 10);
 
             return {
                 folioNumber: stayBooking.bookingReference,
                 patronName: patronDisplayName,
-                suiteTitle: `${suiteName} ${roomNum}`,
+                suiteTitle: `${suiteName} ${roomNum}`.trim(),
                 roomUnitNumber: roomNum,
                 membershipTierLabel: tierLabel,
                 courtesyDiscountPercent: discountPercent,
@@ -146,7 +171,7 @@ export default async function ExperienceCheckoutRoute({
                           month: 'short',
                           year: 'numeric',
                       })
-                    : '31 Oct 2026',
+                    : undefined,
                 checkInIso,
                 checkOutIso,
             };
@@ -155,100 +180,115 @@ export default async function ExperienceCheckoutRoute({
 
     const activeStay = eligibleStays[0] || null;
 
-    // 5. Default Departure / Table Seating Slots
-    const departureSlots = isDining
-        ? [
-              {
-                  id: 'slot-lunch',
-                  label: 'LUNCHEON SERVICE',
-                  time: '12:30',
-                  timeDisplay: '12:30 PM',
-                  description: `Midday tasting service at ${diningRecord.name} (${sanctuaryName}). Sommelier reserve wines.`,
-              },
-              {
-                  id: 'slot-twilight',
-                  label: 'TWILIGHT HORIZON SEATING',
-                  time: '19:30',
-                  timeDisplay: '19:30 PM',
-                  description: `Candlelit evening dining service at ${diningRecord.name} with curated sommelier pairings.`,
-              },
-              {
-                  id: 'slot-degustation',
-                  label: "CHEF'S DEGUSTATION SEATING",
-                  time: '21:00',
-                  timeDisplay: '21:00 PM',
-                  description: `Full sensory gastronomic immersion. 8-course presentation orchestrated by Executive Chef.`,
-              },
-          ]
-        : [
-              {
-                  id: 'sunrise-calm',
-                  label: 'MORNING SESSION',
-                  time: '08:30',
-                  timeDisplay: '08:30 AM',
-                  description: `Early morning private session at ${sanctuaryName}. Artisanal espresso and seasonal refreshments included.`,
-              },
-              {
-                  id: 'golden-hour',
-                  label: 'GOLDEN HOUR TWILIGHT',
-                  time: '17:00',
-                  timeDisplay: '17:00 PM',
-                  description: `Late afternoon twilight session at ${sanctuaryName} with vintage aperitivo and chef-crafted bites.`,
-              },
-          ];
+    // 5. Parse DB-Driven Daily Slots & Operating Days
+    const rawSlots: RawDailySlot[] = Array.isArray(activeItem.dailySlots)
+        ? (activeItem.dailySlots as RawDailySlot[])
+        : [];
 
-    // 6. Curated Provisions & Cellar Add-Ons
-    const provisions = isDining
-        ? [
-              {
-                  id: 'rare-vintage-pairing',
-                  title: 'Gran Cru Reserve Wine Pairing Flight',
-                  description: '5 rare allocations selected by Head Sommelier from the subterranean cellar vault.',
-                  price: 185,
-              },
-              {
-                  id: 'royal-caviar-presentation',
-                  title: 'Oscietra Royal Caviar Table Service',
-                  description: '50g Oscietra caviar, chilled lemons, blinis, and handmade mother-of-pearl spoons.',
-                  price: 160,
-              },
-              {
-                  id: 'dom-perignon-flutes',
-                  title: 'Dom Pérignon Vintage 2013 Table Welcome',
-                  description: 'Chilled bottle uncorked tableside upon seating with handcrafted Austrian crystal flutes.',
-                  price: 390,
-              },
-          ]
-        : [
-              {
-                  id: 'dom-perignon-2013',
-                  title: 'Dom Pérignon Vintage 2013 on Arrival',
-                  description: 'Chilled in silver ice bucket with crystal flutes upon arrival.',
-                  price: 420,
-              },
-              {
-                  id: 'caviar-crudo-platter',
-                  title: 'Sanctuary Executive Chef Royal Caviar & Crudo Platter',
-                  description: '50g Oscietra caviar, blinis, Sicilian red prawns & lemon oil accompaniment.',
-                  price: 280,
-              },
-              {
-                  id: 'private-specialist-guide',
-                  title: 'Private Specialist & Bespoke Documentation',
-                  description: 'Dedicated private specialist accompaniment with curated editorial photography.',
-                  price: 180,
-              },
-          ];
+    const operatingDays: number[] = Array.isArray(activeItem.operatingDays)
+        ? activeItem.operatingDays.map(Number)
+        : [0, 1, 2, 3, 4, 5, 6];
 
-    // 7. Extract Media Asset & Seating Options Safely
+    // 6. Query Existing Active Bookings for Slot Capacity & Fully Booked Dates
+    const todayStart = new Date();
+    todayStart.setUTCHours(0, 0, 0, 0);
+
+    const existingLineItems = await prisma.bookingLineItem.findMany({
+        where: {
+            ...(isDining
+                ? { itemType: 'DINING_RESERVATION', title: diningRecord.name }
+                : { experienceId: experienceRecord.id }),
+            scheduledDate: { gte: todayStart },
+            booking: {
+                status: { in: ['CONFIRMED', 'CHECKED_IN', 'GUARANTEED'] },
+            },
+        },
+        select: {
+            scheduledDate: true,
+            scheduledTime: true,
+            description: true,
+        },
+    });
+
+    // Map: dateIso -> slotId -> bookedCount
+    const dateSlotCounts: Record<string, Record<string, number>> = {};
+
+    for (const item of existingLineItems) {
+        if (!item.scheduledDate) continue;
+        const dateIso = item.scheduledDate.toISOString().slice(0, 10);
+        if (!dateSlotCounts[dateIso]) {
+            dateSlotCounts[dateIso] = {};
+        }
+
+        for (const slot of rawSlots) {
+            const { timeDisplay } = parseSlotTime24h(slot.label);
+            const matchesDescription =
+                item.description?.includes(slot.label) ||
+                item.description?.includes(timeDisplay);
+
+            if (matchesDescription) {
+                dateSlotCounts[dateIso][slot.id] =
+                    (dateSlotCounts[dateIso][slot.id] || 0) + 1;
+            }
+        }
+    }
+
+    const fullyBookedDates: string[] = [];
+    if (rawSlots.length > 0) {
+        for (const [dateIso, counts] of Object.entries(dateSlotCounts)) {
+            const allFull = rawSlots.every(function (slot) {
+                return (counts[slot.id] || 0) >= (slot.maxCapacity || 1);
+            });
+            if (allFull) {
+                fullyBookedDates.push(dateIso);
+            }
+        }
+    }
+
+    const selectedDateIso =
+        params.date && /^\d{4}-\d{2}-\d{2}$/.test(params.date)
+            ? params.date
+            : activeStay?.checkInIso || todayStart.toISOString().slice(0, 10);
+
+    const selectedDateCounts = dateSlotCounts[selectedDateIso] || {};
+
+    const departureSlots: DepartureSlotOption[] = rawSlots.map(function (slot) {
+        const { time, timeDisplay } = parseSlotTime24h(slot.label);
+        const bookedCount = selectedDateCounts[slot.id] || 0;
+        const maxCapacity = slot.maxCapacity || 1;
+
+        return {
+            id: slot.id,
+            label: slot.label,
+            time,
+            timeDisplay,
+            description: isDining
+                ? `${diningRecord.name} • ${sanctuaryName}`
+                : `${activeItem.title} • ${sanctuaryName}`,
+            maxCapacity,
+            bookedCount,
+            isFull: bookedCount >= maxCapacity,
+        };
+    });
+
+    // 7. Parse DB-Driven Optional Add-Ons (Empty array if null)
+    const rawAddOns: RawOptionalAddOn[] = Array.isArray(activeItem.optionalAddOns)
+        ? (activeItem.optionalAddOns as RawOptionalAddOn[])
+        : [];
+
+    const provisions: ExperienceProvisionOption[] = rawAddOns.map(function (addon) {
+        return {
+            id: addon.id,
+            title: addon.title,
+            description: addon.description,
+            price: Number(addon.price) || 0,
+        };
+    });
+
+    // 8. Extract Media Asset & Seating Options Safely
     const mediaObj = (activeItem.mediaData as Record<string, string> | null) || {};
     const heroImage =
-        mediaObj.heroImage ||
-        mediaObj.imageUrl ||
-        mediaObj.cardImage ||
-        (isDining
-            ? '/images/positano-cliffside.jpg'
-            : 'https://images.unsplash.com/photo-1544551763-46a013bb70d5?auto=format&fit=crop&w=1200&q=80');
+        mediaObj.heroImage || mediaObj.imageUrl || mediaObj.cardImage || '';
 
     const parsedSeatingOptions: TableSeatingOption[] | undefined =
         isDining && Array.isArray(diningRecord?.seatingOptions)
@@ -257,7 +297,7 @@ export default async function ExperienceCheckoutRoute({
 
     const durationHours = isDining
         ? 2
-        : Math.max(1, Math.round((experienceRecord?.durationMinutes || 240) / 60));
+        : Math.max(1, Math.round((experienceRecord?.durationMinutes || 120) / 60));
 
     const maxPartySize = isDining
         ? diningRecord.maxPartySize
@@ -276,7 +316,7 @@ export default async function ExperienceCheckoutRoute({
                     ? {
                           venueName: diningRecord.name,
                           cuisineType: diningRecord.cuisineType,
-                          dressCode: diningRecord.dressCode || 'Jacket Preferred • Formal Evening',
+                          dressCode: diningRecord.dressCode || '',
                           michelinStars: diningRecord.michelinStars,
                       }
                     : undefined
@@ -287,7 +327,7 @@ export default async function ExperienceCheckoutRoute({
                 title: isDining ? activeItem.name : activeItem.title,
                 category: isDining
                     ? `${activeItem.cuisineType.toUpperCase()} • MICHELIN DINING`
-                    : activeItem.category || 'CURATED SANCTUARY EXPERIENCE',
+                    : activeItem.category || '',
                 sanctuarySlug: resolvedSanctuarySlug,
                 seatingOptions: parsedSeatingOptions,
                 priceFrom: isDining
@@ -299,7 +339,7 @@ export default async function ExperienceCheckoutRoute({
                     ? `${activeItem.name} • ${sanctuaryName}`
                     : `${sanctuaryName} • Private Concierge`,
                 commanderName: isDining
-                    ? 'Head Sommelier Roberto Donati'
+                    ? 'Head Sommelier'
                     : 'Sanctuary Liaison',
                 currency: getCurrencySymbol(activeItem.currency || 'EUR'),
                 maxPartySize,
@@ -307,14 +347,17 @@ export default async function ExperienceCheckoutRoute({
             activeStay={activeStay}
             eligibleStays={eligibleStays}
             departureSlots={departureSlots}
+            slotBookingsByDate={dateSlotCounts}
             provisions={provisions}
+            operatingDays={operatingDays}
+            fullyBookedDates={fullyBookedDates}
             initialUser={
                 user
                     ? {
                           name: patronDisplayName,
                           email: patronEmail,
                           phone: patronPhone,
-                          countryIso: user.phoneCountryIso
+                          countryIso: user.phoneCountryIso,
                       }
                     : null
             }

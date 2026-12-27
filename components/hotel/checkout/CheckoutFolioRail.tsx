@@ -8,7 +8,6 @@ import {
     formatDateDisplay,
 } from '@/components/ui/DateRangeCalendar';
 import { formatTariff } from '@/lib/data/currencyCatalog';
-import type { CheckoutAddOnOption } from './CheckoutSensoryAndAddOns';
 import {
     hasBookedDateOverlap,
     type BookedDateRange,
@@ -17,6 +16,15 @@ import {
 // ============================================================================
 // 1. DATA CONTRACTS
 // ============================================================================
+
+export interface SelectedFolioAddOn {
+    id: string;
+    title: string;
+    basePricePerPerson: number;
+    extrasTotal: number;
+    kind: 'EXPERIENCE' | 'DINING_RESERVATION';
+    scheduledDate: string;
+}
 
 export interface FolioHostLiaison {
     name: string;
@@ -42,7 +50,7 @@ export interface CheckoutFolioRailProps {
     maxGuests?: number;
     nightlyRate: number;
     cleaningFee?: number | null;
-    selectedAddOns: CheckoutAddOnOption[];
+    selectedAddOns: SelectedFolioAddOn[];
     sovereignTier?: SovereignTier;
     isAuthenticated: boolean;
     taxRatePercent: number;
@@ -112,7 +120,7 @@ export function CheckoutFolioRail({
     const accommodationSubtotal = nightlyRate * effectiveNights;
 
     const addOnsSubtotal = selectedAddOns.reduce(function (sum, item) {
-        return sum + item.pricePerPerson * guestsCount;
+        return sum + item.basePricePerPerson * guestsCount + item.extrasTotal;
     }, 0);
 
     const discountPercent = getSovereignDiscountPercent(sovereignTier, isAuthenticated);
@@ -132,13 +140,13 @@ export function CheckoutFolioRail({
     );
 
     return (
-        <aside className="lg:sticky lg:top-8 space-y-5">
+        <aside className="lg:sticky lg:top-4 space-y-3">
             {/* ============================================================== */}
             {/* MAIN FOLIO LEDGER CARD                                         */}
             {/* ============================================================== */}
             <div className="bg-white border border-[#e8e4dc]">
-                {/* Hero Image with Gradient Overlay */}
-                <div className="relative h-52 w-full overflow-hidden bg-[#1f1e1d]">
+                {/* Compact Hero Image with Gradient Overlay */}
+                <div className="relative h-60 w-full overflow-hidden bg-[#1f1e1d]">
                     <Image
                         src={`/accommodations${suiteHeroImageUrl}`}
                         alt={suiteName}
@@ -150,21 +158,21 @@ export function CheckoutFolioRail({
                         className="absolute inset-0 bg-linear-to-t from-[#1f1e1d]/90 via-[#1f1e1d]/30 to-transparent"
                         aria-hidden="true"
                     />
-                    <div className="absolute bottom-4 left-5 right-5 text-[#fcf9f4]">
-                        <span className="inline-block px-2 py-0.5 bg-[#8e763b] text-[#fcf9f4] text-[9px] font-mono uppercase tracking-[0.2em]">
+                    <div className="absolute bottom-3 left-4 right-4 text-[#fcf9f4]">
+                        <span className="inline-block px-1.5 py-0.5 bg-[#8e763b] text-[#fcf9f4] text-[9px] font-mono uppercase tracking-[0.18em]">
                             {suiteCategoryLabel}
                         </span>
-                        <h3 className="font-serif text-xl leading-snug mt-1.5">
+                        <h3 className="font-serif text-lg leading-tight mt-1 truncate">
                             {suiteName}
                         </h3>
-                        <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#fcf9f4]/75 mt-0.5">
+                        <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#fcf9f4]/75">
                             {sanctuaryName}
                         </p>
                     </div>
                 </div>
 
                 {/* Sanctuary Dates, Stay Duration & Party Stepper */}
-                <div className="relative p-5 border-b border-[#e8e4dc] bg-[#fcf9f4] space-y-3">
+                <div className="relative p-3.5 border-b border-[#e8e4dc] bg-[#fcf9f4] space-y-2">
                     <div className="flex items-center justify-between">
                         <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#8e763b]">
                             Sanctuary Dates
@@ -182,32 +190,32 @@ export function CheckoutFolioRail({
                         </button>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3 bg-white border border-[#e8e4dc] p-3">
+                    <div className="grid grid-cols-2 gap-2.5 bg-white border border-[#e8e4dc] px-3 py-2">
                         <div>
                             <span className="block text-[9px] font-mono uppercase tracking-[0.16em] text-[#8c867c]">
                                 Arrival
                             </span>
-                            <span className="text-xs font-medium text-[#1f1e1d] mt-0.5 block">
+                            <span className="text-xs font-medium text-[#1f1e1d] block">
                                 {formatDateDisplay(checkInDate)}
                             </span>
                         </div>
-                        <div className="border-l border-[#e8e4dc] pl-3">
+                        <div className="border-l border-[#e8e4dc] pl-2.5">
                             <span className="block text-[9px] font-mono uppercase tracking-[0.16em] text-[#8c867c]">
                                 Departure
                             </span>
-                            <span className="text-xs font-medium text-[#1f1e1d] mt-0.5 block">
+                            <span className="text-xs font-medium text-[#1f1e1d] block">
                                 {formatDateDisplay(checkOutDate)}
                             </span>
                         </div>
                     </div>
 
                     {/* Updatable Patrons / Guests Stepper */}
-                    <div className="flex items-center justify-between bg-white border border-[#e8e4dc] px-3 py-2.5">
+                    <div className="flex items-center justify-between bg-white border border-[#e8e4dc] px-3 py-1.5">
                         <div>
                             <span className="block text-[9px] font-mono uppercase tracking-[0.16em] text-[#8c867c]">
                                 Party Complement
                             </span>
-                            <span className="text-xs font-medium text-[#1f1e1d] mt-0.5 block">
+                            <span className="text-xs font-medium text-[#1f1e1d] block">
                                 {guestsCount} {guestsCount === 1 ? 'Patron' : 'Patrons'}
                             </span>
                         </div>
@@ -220,11 +228,11 @@ export function CheckoutFolioRail({
                                 onClick={function () {
                                     onGuestsChange(Math.max(1, guestsCount - 1));
                                 }}
-                                className="w-8 h-8 flex items-center justify-center text-sm text-[#1f1e1d] hover:bg-[#e8e4dc]/60 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                                className="w-7 h-7 flex items-center justify-center text-sm text-[#1f1e1d] hover:bg-[#e8e4dc]/60 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
                             >
                                 −
                             </button>
-                            <span className="w-8 text-center text-xs font-mono text-[#1f1e1d]">
+                            <span className="w-7 text-center text-xs font-mono text-[#1f1e1d]">
                                 {guestsCount}
                             </span>
                             <button
@@ -234,7 +242,7 @@ export function CheckoutFolioRail({
                                 onClick={function () {
                                     onGuestsChange(Math.min(maxGuests, guestsCount + 1));
                                 }}
-                                className="w-8 h-8 flex items-center justify-center text-sm text-[#1f1e1d] hover:bg-[#e8e4dc]/60 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                                className="w-7 h-7 flex items-center justify-center text-sm text-[#1f1e1d] hover:bg-[#e8e4dc]/60 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
                             >
                                 +
                             </button>
@@ -258,8 +266,8 @@ export function CheckoutFolioRail({
                 </div>
 
                 {/* Itemized Ledger */}
-                <div className="p-5 sm:p-6 space-y-4">
-                    <div className="space-y-2.5 text-xs">
+                <div className="p-4 space-y-3">
+                    <div className="space-y-1.5 text-xs">
                         <div className="flex items-center justify-between text-[#1f1e1d]">
                             <span>
                                 Residence Tariff ({effectiveNights}{' '}
@@ -271,7 +279,8 @@ export function CheckoutFolioRail({
                         </div>
 
                         {selectedAddOns.map(function (addon) {
-                            const lineTotal = addon.pricePerPerson * guestsCount;
+                            const lineTotal =
+                                addon.basePricePerPerson * guestsCount + addon.extrasTotal;
                             return (
                                 <div
                                     key={addon.id}
@@ -279,7 +288,9 @@ export function CheckoutFolioRail({
                                 >
                                     <span className="truncate pr-3">{addon.title}</span>
                                     <span className="font-mono shrink-0">
-                                        {formatTariff(lineTotal, currency)}
+                                        {lineTotal === 0 && addon.kind === 'DINING_RESERVATION'
+                                            ? 'À la carte'
+                                            : formatTariff(lineTotal, currency)}
                                     </span>
                                 </div>
                             );
@@ -324,7 +335,7 @@ export function CheckoutFolioRail({
                     </div>
 
                     {/* Grand Total */}
-                    <div className="pt-4 border-t border-[#e8e4dc] flex items-end justify-between gap-4">
+                    <div className="pt-2.5 border-t border-[#e8e4dc] flex items-end justify-between gap-4">
                         <div>
                             <span className="block text-[9px] font-mono uppercase tracking-[0.2em] text-[#8e763b]">
                                 Total Sovereign Investment
@@ -334,7 +345,7 @@ export function CheckoutFolioRail({
                                 {currency}
                             </span>
                         </div>
-                        <span className="font-serif text-2xl text-[#1f1e1d]">
+                        <span className="font-serif text-xl text-[#1f1e1d]">
                             {formatTariff(grandTotal, currency)}
                         </span>
                     </div>
@@ -343,7 +354,7 @@ export function CheckoutFolioRail({
                     {hasConflict && (
                         <div
                             role="alert"
-                            className="p-3 bg-[#fdf3f2] border border-[#d9a39f] text-xs text-[#8f2d27]"
+                            className="p-2.5 bg-[#fdf3f2] border border-[#d9a39f] text-[11px] text-[#8f2d27]"
                         >
                             Selected dates overlap an existing reservation for this sanctuary category. Please adjust your stay horizon above.
                         </div>
@@ -353,7 +364,7 @@ export function CheckoutFolioRail({
                     {submitError && (
                         <div
                             role="alert"
-                            className="p-3 bg-[#fdf3f2] border border-[#d9a39f] text-xs text-[#8f2d27]"
+                            className="p-2.5 bg-[#fdf3f2] border border-[#d9a39f] text-[11px] text-[#8f2d27]"
                         >
                             {submitError}
                         </div>
@@ -363,7 +374,7 @@ export function CheckoutFolioRail({
                     <button
                         type="submit"
                         disabled={!canSubmit || isSubmitting || hasConflict}
-                        className="w-full h-12 bg-[#1f1e1d] hover:bg-[#33312f] disabled:bg-[#c5bfb4] text-[#fcf9f4] text-[11px] font-mono uppercase tracking-[0.22em] transition-colors cursor-pointer disabled:cursor-not-allowed"
+                        className="w-full h-10 bg-[#1f1e1d] hover:bg-[#33312f] disabled:bg-[#c5bfb4] text-[#fcf9f4] text-[11px] font-mono uppercase tracking-[0.2em] transition-colors cursor-pointer disabled:cursor-not-allowed"
                     >
                         {isSubmitting
                             ? 'Ratifying Sovereign Folio...'
@@ -371,7 +382,7 @@ export function CheckoutFolioRail({
                     </button>
 
                     {/* 3-Point Guarantee Box */}
-                    <div className="p-3.5 bg-[#f6f3ee] border border-[#e8e4dc] space-y-2 text-[11px] text-[#636059]">
+                    <div className="p-2.5 bg-[#f6f3ee] border border-[#e8e4dc] space-y-1 text-[10px] text-[#636059]">
                         <div className="flex items-center gap-2">
                             <span className="text-[#8e763b]">✦</span>
                             <span>256-Bit Encrypted Folio &amp; Key Issuance</span>
@@ -391,12 +402,12 @@ export function CheckoutFolioRail({
             {/* ============================================================== */}
             {/* PATRON HOST ON DUTY CARD                                       */}
             {/* ============================================================== */}
-            <div className="bg-white border border-[#e8e4dc] p-5 space-y-4">
+            <div className="bg-white border border-[#e8e4dc] p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#8e763b]">
+                    <span className="text-[9px] font-mono uppercase tracking-[0.2em] text-[#8e763b]">
                         Patron Host on Duty
                     </span>
-                    <span className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.14em] text-[#636059]">
+                    <span className="inline-flex items-center gap-1.5 text-[9px] font-mono uppercase tracking-[0.14em] text-[#636059]">
                         <span
                             className="w-1.5 h-1.5 rounded-full bg-emerald-600"
                             aria-hidden="true"
@@ -405,39 +416,39 @@ export function CheckoutFolioRail({
                     </span>
                 </div>
 
-                <div className="flex items-center gap-3.5">
-                    <div className="relative w-12 h-12 overflow-hidden bg-[#f6f3ee] border border-[#e8e4dc] shrink-0">
+                <div className="flex items-center gap-3">
+                    <div className="relative w-10 h-10 overflow-hidden bg-[#f6f3ee] border border-[#e8e4dc] shrink-0">
                         <Image
                             src={hostLiaison.avatarUrl}
                             alt={hostLiaison.name}
                             fill
-                            sizes="48px"
+                            sizes="40px"
                             className="object-cover"
                         />
                     </div>
                     <div className="min-w-0">
-                        <p className="font-serif text-base text-[#1f1e1d] truncate">
+                        <p className="font-serif text-sm text-[#1f1e1d] truncate">
                             {hostLiaison.name}
                         </p>
-                        <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#78756e] truncate">
+                        <p className="text-[9px] font-mono uppercase tracking-[0.14em] text-[#78756e] truncate">
                             {hostLiaison.roleTitle}
                         </p>
-                        <p className="text-[11px] text-[#636059] truncate mt-0.5">
+                        <p className="text-[10px] text-[#636059] truncate">
                             {hostLiaison.estateLocation}
                         </p>
                     </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2.5 pt-1">
+                <div className="grid grid-cols-2 gap-2">
                     <a
                         href={`tel:${hostLiaison.phoneTel}`}
-                        className="h-9 flex items-center justify-center bg-[#f6f3ee] border border-[#e8e4dc] hover:border-[#8e763b] text-[10px] font-mono uppercase tracking-[0.16em] text-[#1f1e1d] transition-colors"
+                        className="h-8 flex items-center justify-center bg-[#f6f3ee] border border-[#e8e4dc] hover:border-[#8e763b] text-[10px] font-mono uppercase tracking-[0.16em] text-[#1f1e1d] transition-colors"
                     >
                         Direct Call
                     </a>
                     <a
                         href={`mailto:${hostLiaison.email}`}
-                        className="h-9 flex items-center justify-center bg-[#f6f3ee] border border-[#e8e4dc] hover:border-[#8e763b] text-[10px] font-mono uppercase tracking-[0.16em] text-[#1f1e1d] transition-colors"
+                        className="h-8 flex items-center justify-center bg-[#f6f3ee] border border-[#e8e4dc] hover:border-[#8e763b] text-[10px] font-mono uppercase tracking-[0.16em] text-[#1f1e1d] transition-colors"
                     >
                         Message Desk
                     </a>

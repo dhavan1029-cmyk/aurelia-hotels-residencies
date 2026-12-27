@@ -43,7 +43,10 @@ export interface ExperienceCheckoutPageProps {
     activeStay: ActiveStayFolioInfo | null;
     eligibleStays?: ActiveStayFolioInfo[];
     departureSlots: DepartureSlotOption[];
+    slotBookingsByDate?: Record<string, Record<string, number>>;
     provisions: ExperienceProvisionOption[];
+    operatingDays?: number[];
+    fullyBookedDates?: string[];
     initialUser?: {
         name?: string;
         email?: string;
@@ -59,16 +62,16 @@ export interface ExperienceCheckoutPageProps {
 export function ExperienceCheckoutPage({
     bookingType = 'EXPERIENCE',
     sanctuarySlug,
-    sanctuaryName,
     patronDisplayName,
-    michelinStars,
-    diningVenueName,
     diningDetails,
     experience,
     activeStay,
     eligibleStays = [],
     departureSlots,
+    slotBookingsByDate,
     provisions,
+    operatingDays,
+    fullyBookedDates,
     initialUser,
 }: ExperienceCheckoutPageProps) {
     return (
@@ -91,7 +94,10 @@ export function ExperienceCheckoutPage({
                     activeStay={activeStay}
                     eligibleStays={eligibleStays}
                     departureSlots={departureSlots}
+                    slotBookingsByDate={slotBookingsByDate}
                     provisions={provisions}
+                    operatingDays={operatingDays}
+                    fullyBookedDates={fullyBookedDates}
                     initialUser={initialUser}
                 />
             </main>

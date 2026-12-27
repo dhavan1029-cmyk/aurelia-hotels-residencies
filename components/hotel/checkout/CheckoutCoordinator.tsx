@@ -25,6 +25,7 @@ import {
 import {
     CheckoutFolioRail,
     type FolioHostLiaison,
+    type SelectedFolioAddOn,
 } from './CheckoutFolioRail';
 import type { CountryIso2 } from '@/lib/data/phoneValidator';
 import type { BookedDateRange } from '@/lib/utils/availability';
@@ -151,9 +152,8 @@ export function CheckoutCoordinator({
     const [sensoryValues, setSensoryValues] = useState<SensoryAndAddOnsValues>({
         selectedPillowId: initialPatron.preferredPillow,
         targetTemperatureCelsius: initialPatron.targetTemperatureCelsius || 20,
-        selectedAddOnIds: [],
+        selectedExperiences: [],
     });
-
 
     const [paymentValues, setPaymentValues] = useState<PaymentSectionValues>({
         paymentMethodType: PaymentMethod.CARD_GUARANTEE,
@@ -168,9 +168,33 @@ export function CheckoutCoordinator({
     const nightsCount =
         checkInDate && checkOutDate ? calculateNights(checkInDate, checkOutDate) : 0;
 
-    const selectedAddOns = addOnOptions.filter(function (opt) {
-        return sensoryValues.selectedAddOnIds.includes(opt.id);
-    });
+    const selectedAddOns: SelectedFolioAddOn[] = sensoryValues.selectedExperiences
+        .map(function (sel) {
+            const opt = addOnOptions.find(function (o) {
+                return o.id === sel.experienceId;
+            });
+            if (!opt) return null;
+
+            const extrasTotal = (opt.optionalAddOns || [])
+                .filter(function (ex) {
+                    return sel.selectedAddOnIds.includes(ex.id);
+                })
+                .reduce(function (sum, ex) {
+                    return sum + ex.price;
+                }, 0);
+
+            return {
+                id: opt.id,
+                title: opt.title,
+                basePricePerPerson: opt.pricePerPerson,
+                extrasTotal,
+                kind: sel.kind,
+                scheduledDate: sel.scheduledDate,
+            };
+        })
+        .filter(function (item): item is SelectedFolioAddOn {
+            return item !== null;
+        });
 
     const canSubmit =
         Boolean(checkInDate) &&
@@ -259,6 +283,8 @@ export function CheckoutCoordinator({
                             });
                         }}
                         addOnOptions={addOnOptions}
+                        checkInDate={checkInDate || ''}
+                        checkOutDate={checkOutDate || ''}
                         guestsCount={activeGuestsCount}
                         sanctuaryName={sanctuaryName}
                         sanctuaryCurrency={currency}
@@ -280,7 +306,7 @@ export function CheckoutCoordinator({
                 </div>
 
                 {/* Right 5 Columns: Sticky Sovereign Folio Rail */}
-                <div className="lg:col-span-5">
+                <div className="lg:col-span-5 lg:sticky lg:top-8">
                     <CheckoutFolioRail
                         suiteName={suiteName}
                         suiteCategoryLabel={suiteCategoryLabel}
@@ -314,4 +340,3 @@ export function CheckoutCoordinator({
 }
 
 export default CheckoutCoordinator;
-

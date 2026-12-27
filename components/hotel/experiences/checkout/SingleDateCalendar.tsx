@@ -10,6 +10,8 @@ export interface SingleDateCalendarProps {
     onClose: () => void;
     minDateIso?: string | null;
     maxDateIso?: string | null;
+    operatingDays?: number[];
+    fullyBookedDates?: string[];
     maxMonthsAhead?: number;
     className?: string;
 }
@@ -23,10 +25,20 @@ export function SingleDateCalendar({
     onClose,
     minDateIso,
     maxDateIso,
+    operatingDays = [0, 1, 2, 3, 4, 5, 6],
+    fullyBookedDates = [],
     maxMonthsAhead = 18,
     className = '',
 }: SingleDateCalendarProps) {
     const popoverRef = useRef<HTMLDivElement>(null);
+
+    const operatingDaysSet = useMemo(function () {
+        return new Set(operatingDays.map(Number));
+    }, [operatingDays]);
+
+    const fullyBookedSet = useMemo(function () {
+        return new Set(fullyBookedDates);
+    }, [fullyBookedDates]);
 
     const today = useMemo(function () {
         const d = new Date();
@@ -136,12 +148,17 @@ export function SingleDateCalendar({
         const daysInMonth = new Date(year, month + 1, 0).getDate();
         const startOffset = (firstDay.getDay() + 6) % 7;
 
-        const cells: Array<{ day: number | null; iso: string }> = [];
+        const cells: Array<{ day: number | null; iso: string; dayOfWeek: number }> = [];
         for (let i = 0; i < startOffset; i++) {
-            cells.push({ day: null, iso: `empty-${i}` });
+            cells.push({ day: null, iso: `empty-${i}`, dayOfWeek: -1 });
         }
         for (let day = 1; day <= daysInMonth; day++) {
-            cells.push({ day, iso: toISODate(new Date(year, month, day)) });
+            const dateObj = new Date(year, month, day);
+            cells.push({
+                day,
+                iso: toISODate(dateObj),
+                dayOfWeek: dateObj.getDay(),
+            });
         }
         return cells;
     }, [viewMonth]);
@@ -161,7 +178,7 @@ export function SingleDateCalendar({
             role="dialog"
             aria-modal="true"
             aria-label="Single Date Calendar Selector"
-            className={`w-80 bg-white border border-[#ded9ce] p-4 shadow-[0_20px_50px_rgba(31,30,29,0.18)] text-[#1f1e1d] z-50 space-y-3 ${className}`}
+            className={`absolute w-80 bg-white border border-[#ded9ce] p-4 shadow-[0_20px_50px_rgba(31,30,29,0.18)] text-[#1f1e1d] z-50 space-y-3 ${className}`}
         >
             {/* Header */}
             <div className="flex items-center justify-between pb-2.5 border-b border-[#f2ede4]">
@@ -206,8 +223,11 @@ export function SingleDateCalendar({
                 {calendarDays.map(function (cell) {
                     if (cell.day === null) return <div key={cell.iso} className="h-8" />;
 
-                    const isDisabled = cell.iso < effectiveMinDateIso || cell.iso > effectiveMaxDateIso;
-                    const isSelected = cell.iso === selectedDateIso;
+                    const isOutOfRange = cell.iso < effectiveMinDateIso || cell.iso > effectiveMaxDateIso;
+                    const isClosedDay = !operatingDaysSet.has(cell.dayOfWeek);
+                    const isFullyBooked = fullyBookedSet.has(cell.iso);
+                    const isDisabled = isOutOfRange || isClosedDay || isFullyBooked;
+                    const isSelected = cell.iso === selectedDateIso && !isDisabled;
                     const isToday = cell.iso === todayIso;
 
                     return (
@@ -215,12 +235,21 @@ export function SingleDateCalendar({
                             key={cell.iso}
                             type="button"
                             disabled={isDisabled}
+                            title={
+                                isClosedDay
+                                    ? 'Closed on this day'
+                                    : isFullyBooked
+                                    ? 'Fully reserved'
+                                    : undefined
+                            }
                             onClick={function () {
                                 onSelectDate(cell.iso);
                             }}
                             className={`h-8 text-xs font-mono transition-colors flex items-center justify-center ${
                                 isSelected
                                     ? 'bg-[#8e763b] text-white font-semibold'
+                                    : isFullyBooked && !isOutOfRange
+                                    ? 'bg-[#1f1e1d] text-[#fcf9f4]/70 line-through cursor-not-allowed'
                                     : isDisabled
                                     ? 'text-[#b3aba0] opacity-35 cursor-not-allowed'
                                     : isToday

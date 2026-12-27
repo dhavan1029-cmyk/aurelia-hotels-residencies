@@ -3,15 +3,14 @@ import { redirect } from 'next/navigation';
 import { prisma } from '@/lib/config/prisma';
 import { getAuthenticatedUser } from '@/lib/hotel/actions/auth';
 import { confirmReservationAction } from '@/lib/hotel/actions/checkout';
-import { PillowType } from '@/app/generated/prisma/enums';
-import { Footer } from '@/components/layout/Footer';
-import { CheckoutHeader } from '@/components/hotel/checkout/CheckoutHeader';
-import { CheckoutMasthead } from '@/components/hotel/checkout/CheckoutMasthead';
-import {
-    CheckoutCoordinator,
-    type CheckoutInitialPatron,
-} from '@/components/hotel/checkout/CheckoutCoordinator';
-import type { CheckoutAddOnOption } from '@/components/hotel/checkout/CheckoutSensoryAndAddOns';
+import { CurrencyCode, PillowType } from '@/app/generated/prisma/enums';
+import { CheckoutPage } from '@/components/pages/hotel/CheckoutPage';
+import type { CheckoutInitialPatron } from '@/components/hotel/checkout/CheckoutCoordinator';
+import type {
+    CheckoutAddOnExtra,
+    CheckoutAddOnOption,
+    CheckoutAddOnSlot,
+} from '@/components/hotel/checkout/CheckoutSensoryAndAddOns';
 import type { FolioHostLiaison } from '@/components/hotel/checkout/CheckoutFolioRail';
 import { STRICT_COUNTRY_PLANS, type CountryIso2 } from '@/lib/data/phoneValidator';
 import {
@@ -43,11 +42,79 @@ function parsePositiveInt(raw: string | undefined, fallback: number): number {
     return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
+function calculateNightsUtc(checkInIso: string, checkOutIso: string): number {
+    const start = new Date(`${checkInIso}T00:00:00Z`).getTime();
+    const end = new Date(`${checkOutIso}T00:00:00Z`).getTime();
+    return Math.max(0, Math.round((end - start) / (1000 * 60 * 60 * 24)));
+}
+
+function parseSlotsJson(raw: unknown): CheckoutAddOnSlot[] {
+    if (!Array.isArray(raw)) return [];
+    const result: CheckoutAddOnSlot[] = [];
+
+    for (const item of raw) {
+        if (item && typeof item === 'object' && !Array.isArray(item)) {
+            const obj = item as Record<string, unknown>;
+            if (typeof obj.id === 'string' && typeof obj.label === 'string') {
+                result.push({
+                    id: obj.id,
+                    label: obj.label,
+                    timeDisplay:
+                        typeof obj.timeDisplay === 'string'
+                            ? obj.timeDisplay
+                            : typeof obj.time === 'string'
+                            ? obj.time
+                            : '',
+                    time: typeof obj.time === 'string' ? obj.time : '',
+                    maxCapacity:
+                        typeof obj.maxCapacity === 'number' ? obj.maxCapacity : undefined,
+                });
+            }
+        }
+    }
+
+    return result;
+}
+
+function parseExtrasJson(raw: unknown): CheckoutAddOnExtra[] {
+    if (!Array.isArray(raw)) return [];
+    const result: CheckoutAddOnExtra[] = [];
+
+    for (const item of raw) {
+        if (item && typeof item === 'object' && !Array.isArray(item)) {
+            const obj = item as Record<string, unknown>;
+            if (
+                typeof obj.id === 'string' &&
+                typeof obj.title === 'string' &&
+                typeof obj.price === 'number'
+            ) {
+                result.push({
+                    id: obj.id,
+                    title: obj.title,
+                    description:
+                        typeof obj.description === 'string' ? obj.description : undefined,
+                    price: obj.price,
+                });
+            }
+        }
+    }
+
+    return result;
+}
+
+function parseOperatingDays(raw: unknown): number[] | undefined {
+    if (!Array.isArray(raw)) return undefined;
+    const days = raw.filter(function (d): d is number {
+        return typeof d === 'number' && Number.isInteger(d) && d >= 0 && d <= 6;
+    });
+    return days.length > 0 ? days : undefined;
+}
+
 // ============================================================================
-// 2. SERVER PAGE
+// 2. SERVER ROUTE
 // ============================================================================
 
-export default async function CheckoutPage({ searchParams }: CheckoutRouteProps) {
+export default async function CheckoutRoute({ searchParams }: CheckoutRouteProps) {
     const params = await searchParams;
     const suiteSlug = params.accommodation?.trim();
 
@@ -95,6 +162,9 @@ export default async function CheckoutPage({ searchParams }: CheckoutRouteProps)
         redirect('/dashboard');
     }
 
+    const checkInUtc = new Date(`${rawCheckIn}T00:00:00Z`);
+    const checkOutUtc = new Date(`${rawCheckOut}T00:00:00Z`);
+
     const accommodation = await prisma.accommodationCategory.findFirst({
         where: {
             slug: suiteSlug,
@@ -104,6 +174,9 @@ export default async function CheckoutPage({ searchParams }: CheckoutRouteProps)
                 include: {
                     experiences: {
                         orderBy: { pricePerPerson: 'asc' },
+                    },
+                    diningVenues: {
+                        orderBy: { name: 'asc' },
                     },
                     staff: {
                         where: {
@@ -116,8 +189,19 @@ export default async function CheckoutPage({ searchParams }: CheckoutRouteProps)
                 },
             },
             roomUnits: {
-                where: params.roomUnitId ? { id: params.roomUnitId } : undefined,
+                where: {
+                    maintenanceFlag: false,
+                    ...(params.roomUnitId ? { id: params.roomUnitId } : {}),
+                },
                 take: 1,
+            },
+            rateRules: {
+                where: {
+                    isActive: true,
+                    startDate: { lte: checkOutUtc },
+                    endDate: { gte: checkInUtc },
+                },
+                orderBy: { createdAt: 'desc' },
             },
         },
     });
@@ -134,12 +218,62 @@ export default async function CheckoutPage({ searchParams }: CheckoutRouteProps)
         redirect(`/accommodations/${accommodation.slug}?error=invalid-guests`);
     }
 
-    // 3. Fetch unit count & active bookings, then check for date conflicts
-    const [activeUnitsCount, activeBookings] = await Promise.all([
+    // 3. Enforce RateRule & AccommodationCategory stay restrictions
+    const nightsCount = calculateNightsUtc(rawCheckIn, rawCheckOut);
+    const activeRule = accommodation.rateRules[0] ?? null;
+
+    const requiredMinNights = Math.max(
+        accommodation.minStayNights,
+        activeRule?.minimumStayNights ?? 1
+    );
+
+    if (nightsCount < requiredMinNights) {
+        redirect(
+            `/accommodations/${accommodation.slug}?checkIn=${rawCheckIn}&checkOut=${rawCheckOut}&error=min-stay`
+        );
+    }
+
+    if (activeRule?.closedForArrival) {
+        const ruleStartIso = activeRule.startDate.toISOString().slice(0, 10);
+        const ruleEndIso = activeRule.endDate.toISOString().slice(0, 10);
+        if (rawCheckIn >= ruleStartIso && rawCheckIn <= ruleEndIso) {
+            redirect(
+                `/accommodations/${accommodation.slug}?checkIn=${rawCheckIn}&checkOut=${rawCheckOut}&error=closed-arrival`
+            );
+        }
+    }
+
+    if (activeRule?.closedForDeparture) {
+        const ruleStartIso = activeRule.startDate.toISOString().slice(0, 10);
+        const ruleEndIso = activeRule.endDate.toISOString().slice(0, 10);
+        if (rawCheckOut >= ruleStartIso && rawCheckOut <= ruleEndIso) {
+            redirect(
+                `/accommodations/${accommodation.slug}?checkIn=${rawCheckIn}&checkOut=${rawCheckOut}&error=closed-departure`
+            );
+        }
+    }
+
+    const effectiveNightlyRate =
+        activeRule?.fixedOverridePrice != null
+            ? Number(activeRule.fixedOverridePrice)
+            : Math.round(
+                  Number(accommodation.basePriceNightly) * (activeRule?.multiplier ?? 1.0)
+              );
+
+    const sanctuary = accommodation.sanctuary;
+    const experienceIds = sanctuary.experiences.map(function (e) {
+        return e.id;
+    });
+    const venueTitles = sanctuary.diningVenues.map(function (v) {
+        return v.name;
+    });
+
+    // 4. Fetch bookable unit count, active room bookings, and activity slot bookings in parallel
+    const [activeUnitsCount, activeBookings, activityLineItems] = await Promise.all([
         prisma.roomUnit.count({
             where: {
                 accommodationId: accommodation.id,
-                isOccupied: true,
+                maintenanceFlag: false,
             },
         }),
         prisma.booking.findMany({
@@ -155,6 +289,31 @@ export default async function CheckoutPage({ searchParams }: CheckoutRouteProps)
                 checkOutDate: true,
             },
         }),
+        prisma.bookingLineItem.findMany({
+            where: {
+                scheduledDate: {
+                    gte: checkInUtc,
+                    lte: new Date(`${rawCheckOut}T23:59:59Z`),
+                },
+                booking: {
+                    status: { in: ['CONFIRMED', 'CHECKED_IN', 'GUARANTEED'] },
+                },
+                OR: [
+                    { experienceId: { in: experienceIds } },
+                    {
+                        itemType: 'DINING_RESERVATION',
+                        title: { in: venueTitles },
+                    },
+                ],
+            },
+            select: {
+                experienceId: true,
+                itemType: true,
+                title: true,
+                scheduledDate: true,
+                scheduledTime: true,
+            },
+        }),
     ]);
 
     const bookedRanges = computeCategoryBookedRanges(
@@ -168,28 +327,121 @@ export default async function CheckoutPage({ searchParams }: CheckoutRouteProps)
         );
     }
 
-    const sanctuary = accommodation.sanctuary;
+    // Build per-item bookedCountsByDateSlot maps: key = `${YYYY-MM-DD}__${slotId}`
+    const experienceBookedCounts = new Map<string, Record<string, number>>();
+    for (const exp of sanctuary.experiences) {
+        experienceBookedCounts.set(exp.id, {});
+    }
+
+    const venueBookedCounts = new Map<string, Record<string, number>>();
+    for (const venue of sanctuary.diningVenues) {
+        venueBookedCounts.set(venue.name, {});
+    }
+
+    for (const item of activityLineItems) {
+        if (!item.scheduledDate || !item.scheduledTime) continue;
+        const dateIso = item.scheduledDate.toISOString().slice(0, 10);
+        const scheduledTimeStr =
+            item.scheduledTime instanceof Date
+                ? item.scheduledTime.toISOString().slice(11, 16)
+                : String(item.scheduledTime);
+
+        if (item.experienceId && experienceBookedCounts.has(item.experienceId)) {
+            const exp = sanctuary.experiences.find(function (e) {
+                return e.id === item.experienceId;
+            });
+            const slots = parseSlotsJson(exp?.dailySlots);
+            const matchedSlot = slots.find(function (s) {
+                return (
+                    s.id === scheduledTimeStr ||
+                    s.label === scheduledTimeStr ||
+                    s.time === scheduledTimeStr ||
+                    s.timeDisplay === scheduledTimeStr
+                );
+            });
+            if (matchedSlot) {
+                const map = experienceBookedCounts.get(item.experienceId)!;
+                const key = `${dateIso}__${matchedSlot.id}`;
+                map[key] = (map[key] ?? 0) + 1;
+            }
+        } else if (
+            item.itemType === 'DINING_RESERVATION' &&
+            venueBookedCounts.has(item.title)
+        ) {
+            const venue = sanctuary.diningVenues.find(function (v) {
+                return v.name === item.title;
+            });
+            const slots = parseSlotsJson(venue?.dailySlots);
+            const matchedSlot = slots.find(function (s) {
+                return (
+                    s.id === scheduledTimeStr ||
+                    s.label === scheduledTimeStr ||
+                    s.time === scheduledTimeStr ||
+                    s.timeDisplay === scheduledTimeStr
+                );
+            });
+            if (matchedSlot) {
+                const map = venueBookedCounts.get(item.title)!;
+                const key = `${dateIso}__${matchedSlot.id}`;
+                map[key] = (map[key] ?? 0) + 1;
+            }
+        }
+    }
+
     const guestsCount = parsePositiveInt(params.guestsCount, 2);
-    const checkInDate = rawCheckIn;
-    const checkOutDate = rawCheckOut;
     const selectedRoomUnit = accommodation.roomUnits[0];
 
-    const addOnOptions: CheckoutAddOnOption[] = sanctuary.experiences.map(function (exp) {
-        return {
-            id: exp.id,
-            title: exp.title,
-            categoryTag: exp.category || 'Curated Experience',
-            description:
-                typeof exp.narrative === 'object' &&
-                exp.narrative !== null &&
-                !Array.isArray(exp.narrative) &&
-                typeof exp.narrative.summary === 'string'
-                    ? exp.narrative.summary
-                    : '',
-            pricePerPerson: Number(exp.pricePerPerson),
-            currency: exp.currency || sanctuary.currency,
-        };
-    });
+    const experienceAddOnOptions: CheckoutAddOnOption[] = sanctuary.experiences.map(
+        function (exp) {
+            return {
+                id: exp.id,
+                kind: 'EXPERIENCE',
+                title: exp.title,
+                categoryTag: exp.category || 'Curated Experience',
+                description:
+                    typeof exp.narrative === 'object' &&
+                    exp.narrative !== null &&
+                    !Array.isArray(exp.narrative) &&
+                    typeof exp.narrative.summary === 'string'
+                        ? exp.narrative.summary
+                        : '',
+                pricePerPerson: Number(exp.pricePerPerson),
+                currency: exp.currency || sanctuary.currency,
+                operatingDays: parseOperatingDays(exp.operatingDays),
+                dailySlots: parseSlotsJson(exp.dailySlots),
+                optionalAddOns: parseExtrasJson(exp.optionalAddOns),
+                bookedCountsByDateSlot: experienceBookedCounts.get(exp.id) || {},
+            };
+        }
+    );
+
+    const diningAddOnOptions: CheckoutAddOnOption[] = sanctuary.diningVenues.map(
+        function (venue) {
+            return {
+                id: venue.id,
+                kind: 'DINING_RESERVATION',
+                title: venue.name,
+                categoryTag: venue.cuisineType || 'Michelin & Sanctuary Dining',
+                description: venue.description || '',
+                pricePerPerson: Number(venue.tastingMenuPrice ?? 0),
+                currency: venue.currency || sanctuary.currency,
+                operatingDays: parseOperatingDays(venue.operatingDays),
+                dailySlots: parseSlotsJson(venue.dailySlots),
+                optionalAddOns: parseExtrasJson(venue.optionalAddOns),
+                seatingOptions: Array.isArray(venue.seatingOptions)
+                    ? venue.seatingOptions.filter(function (s): s is string {
+                          return typeof s === 'string';
+                      })
+                    : undefined,
+                bookedCountsByDateSlot: venueBookedCounts.get(venue.name) || {},
+            };
+        }
+    );
+
+    const addOnOptions: CheckoutAddOnOption[] = [
+        ...experienceAddOnOptions,
+        ...diningAddOnOptions,
+    ];
 
     const isEligibleForPersonalMajordomo =
         authenticatedUser?.sovereignTier === 'SOVEREIGN_KEY' ||
@@ -253,61 +505,44 @@ export default async function CheckoutPage({ searchParams }: CheckoutRouteProps)
         ? `${authenticatedUser.sovereignKeyNumber} • PENDING`
         : `${sanctuary.code || 'AUR'}-DRAFT-FOLIO`;
 
+    const suiteHeroImageUrl =
+        typeof accommodation.mediaData === 'object' &&
+        accommodation.mediaData !== null &&
+        !Array.isArray(accommodation.mediaData) &&
+        typeof accommodation.mediaData.heroImage === 'string'
+            ? accommodation.mediaData.heroImage
+            : '/limestone-villa.png';
+
     return (
-        <div className="min-h-screen bg-[#fcf9f4] text-[#1f1e1d] flex flex-col">
-            <CheckoutHeader
-                currentStep={1}
-                currencyCode={sanctuary.currency}
-                conciergePhoneDisplay={conciergePhoneDisplay}
-                folioReferenceLabel={folioReferenceLabel}
-                rateGuaranteeLabel="Best Direct Sanctuary Rate Guaranteed"
-                brandLogoUrl="/aurelia-logo-light.png"
-            />
-
-            <main className="flex-1">
-                <CheckoutMasthead
-                    currentStep={1}
-                    sanctuaryName={sanctuary.name}
-                    sanctuaryRegion={sanctuary.region}
-                    suiteName={accommodation.name}
-                />
-
-                <CheckoutCoordinator
-                    accommodationCategoryId={accommodation.id}
-                    roomUnitId={selectedRoomUnit?.id}
-                    sanctuaryId={sanctuary.id}
-                    sanctuaryName={sanctuary.name}
-                    suiteName={accommodation.name}
-                    suiteCategoryLabel={accommodation.category || 'Signature Sanctuary'}
-                    suiteHeroImageUrl={
-                        typeof accommodation.mediaData === 'object' &&
-                        accommodation.mediaData !== null &&
-                        !Array.isArray(accommodation.mediaData) &&
-                        typeof accommodation.mediaData.heroImage === 'string'
-                            ? accommodation.mediaData.heroImage
-                            : '/limestone-villa.png'
-                    }
-                    arrivalHubLabel={sanctuary.region}
-                    currency={sanctuary.currency}
-                    nightlyRate={Number(accommodation.basePriceNightly)}
-                    taxRatePercent={accommodation.vatRate}
-                    cityTaxPerGuest={accommodation.cityTaxPerGuest}
-                    cleaningFee={accommodation.cleaningFee}
-                    initialCheckInDate={checkInDate}
-                    initialCheckOutDate={checkOutDate}
-                    bookedRanges={bookedRanges}
-                    guestsCount={guestsCount}
-                    addOnOptions={addOnOptions}
-                    hostLiaison={hostLiaison}
-                    returnHref={`/accommodations/${accommodation.slug}`}
-                    isAuthenticated={Boolean(authenticatedUser)}
-                    initialPatron={initialPatron}
-                    confirmReservationAction={confirmReservationAction}
-                    maxGuests={accommodation.maxOccupancy}
-                />
-            </main>
-
-            <Footer />
-        </div>
+        <CheckoutPage
+            currentStep={1}
+            currencyCode={sanctuary.currency as CurrencyCode}
+            conciergePhoneDisplay={conciergePhoneDisplay}
+            folioReferenceLabel={folioReferenceLabel}
+            sanctuaryName={sanctuary.name}
+            sanctuaryRegion={sanctuary.region}
+            suiteName={accommodation.name}
+            accommodationCategoryId={accommodation.id}
+            roomUnitId={selectedRoomUnit?.id}
+            sanctuaryId={sanctuary.id}
+            suiteCategoryLabel={accommodation.category || 'Signature Sanctuary'}
+            suiteHeroImageUrl={suiteHeroImageUrl}
+            arrivalHubLabel={sanctuary.region}
+            nightlyRate={effectiveNightlyRate}
+            taxRatePercent={accommodation.vatRate}
+            cityTaxPerGuest={accommodation.cityTaxPerGuest}
+            cleaningFee={accommodation.cleaningFee ?? 0}
+            initialCheckInDate={rawCheckIn}
+            initialCheckOutDate={rawCheckOut}
+            bookedRanges={bookedRanges}
+            guestsCount={guestsCount}
+            addOnOptions={addOnOptions}
+            hostLiaison={hostLiaison}
+            returnHref={`/accommodations/${accommodation.slug}`}
+            isAuthenticated={Boolean(authenticatedUser)}
+            initialPatron={initialPatron}
+            confirmReservationAction={confirmReservationAction}
+            maxGuests={accommodation.maxOccupancy}
+        />
     );
 }

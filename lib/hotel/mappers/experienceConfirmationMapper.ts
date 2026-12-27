@@ -8,7 +8,6 @@ import type {
     HarborLogisticsData,
 } from '@/components/hotel/experiences/confirmation/experienceConfirmation';
 import { CURRENCY_SYMBOLS } from '@/lib/data/currencyCatalog';
-import { log } from 'node:console';
 
 // ============================================================================
 // 1. STRICT PRISMA INPUT CONTRACT MATCHING USER DATABASE MODELS
@@ -50,8 +49,8 @@ export interface SanctuaryDiningVenue {
     name: string;
     cuisineType: string;
     michelinStars?: number | null;
-    hours: string;
-    dressCode?: string;
+    hours?: string | null;
+    dressCode?: string | null;
     mediaData?: unknown;
 }
 
@@ -391,9 +390,13 @@ export function mapBookingToExperienceConfirmation(
                   .join(', ')
             : '';
 
-    const addonsTotal = addonLineItems.filter(addon => addon.itemType !== 'ROOM_STAY').reduce(function (sum, a) {
-        return sum + (typeof a.totalPrice === 'number' ? a.totalPrice : a.unitPrice * a.quantity);
-    }, 0);
+    const addonsTotal = addonLineItems
+        .filter(function (addon) {
+            return addon.itemType !== 'ROOM_STAY';
+        })
+        .reduce(function (sum, a) {
+            return sum + (typeof a.totalPrice === 'number' ? a.totalPrice : a.unitPrice * a.quantity);
+        }, 0);
 
     const primaryLineItem = resolvedActivityItems[0];
     const primaryBookingType = resolveLineItemBookingType(
@@ -530,7 +533,7 @@ export function mapBookingToExperienceConfirmation(
                 ? {
                       title: itemTitle,
                       specs: matchedVenue?.dressCode
-                          ? `Dress Code: ${matchedVenue.dressCode} • ${matchedVenue.hours}`
+                          ? `Dress Code: ${matchedVenue.dressCode}${matchedVenue.hours ? ` • ${matchedVenue.hours}` : ''}`
                           : `${matchedVenue?.cuisineType || 'Fine Dining'} • ${booking.sanctuary.name}`,
                   }
                 : {
@@ -772,4 +775,3 @@ export function mapBookingToExperienceConfirmation(
 }
 
 export default mapBookingToExperienceConfirmation;
-

@@ -24,8 +24,6 @@ export function ExperienceConfirmationHero({ data }: ExperienceConfirmationHeroP
     const isMaritime = !isDining && isMaritimeExperience(data);
     const isLinkedFolio = data.settlementMode === 'LINKED_FOLIO';
 
-    console.log(data.departureTide.time)
-
     return (
         <section
             aria-labelledby="confirmation-hero-heading"

@@ -12,10 +12,13 @@ import type { CountryIso2, StrictValidationResult } from '@/lib/data/phoneValida
 
 export interface DepartureSlotOption {
     id: string;
-    label: string; // e.g. "MORNING SUNRISE CRUISE" or "TWILIGHT CLIFFSIDE SEATING"
-    timeDisplay: string; // e.g. "08:30 AM" or "07:30 PM"
+    label: string;
+    timeDisplay: string;
     time: string;
     description: string;
+    maxCapacity?: number;
+    bookedCount?: number;
+    isFull?: boolean;
 }
 
 export interface ExperienceProvisionOption {
@@ -29,7 +32,7 @@ export interface ExperienceProvisionOption {
 export interface TableSeatingOption {
     id: string;
     label: string;
-    description: string;
+    description?: string;
 }
 
 export interface DiningVenueContextDetails {
@@ -57,10 +60,10 @@ interface CategoryExperienceCopy {
 }
 
 export interface ExperienceSchedulingFormValues {
-    selectedDateDisplay: string; // e.g. "Wednesday, 28 October 2026"
-    selectedDateIso?: string; // e.g. "2026-10-28"
+    selectedDateDisplay: string;
+    selectedDateIso?: string;
     checkOutDateIso?: string;
-    stayNightContext?: string; // e.g. "Stay Night 3 of 6 • Positano Pontoon"
+    stayNightContext?: string;
     isDateLocked?: boolean;
     guestsCount: number;
     maxGuests: number;
@@ -81,20 +84,23 @@ export interface ExperienceSchedulingFormProps {
     bookingType?: 'EXPERIENCE' | 'DINING_RESERVATION';
     experienceCategory?: string;
     sanctuarySlug?: string;
-    seatingOptions?: TableSeatingOption[];
+    seatingOptions?: Array<TableSeatingOption | string>;
     diningDetails?: DiningVenueContextDetails;
     values: ExperienceSchedulingFormValues;
     departureSlots: DepartureSlotOption[];
+    slotBookingsByDate?: Record<string, Record<string, number>>;
     provisions: ExperienceProvisionOption[];
     currencySymbol?: string;
     minDateIso?: string | null;
     maxDateIso?: string | null;
+    operatingDays?: number[];
+    fullyBookedDates?: string[];
     onChange: (updated: Partial<ExperienceSchedulingFormValues>) => void;
     disabled?: boolean;
 }
 
 // ============================================================================
-// 2. HELPERS: Date Formatting, Seating Fallbacks & Category-Aware Copy
+// 2. HELPERS: Date Formatting, Seating Normalization & Category-Aware Copy
 // ============================================================================
 
 function formatEditorialDateDisplay(isoDate: string): string {
@@ -224,89 +230,21 @@ function resolveCategoryExperienceCopy(experienceCategory?: string): CategoryExp
     };
 }
 
-const SANCTUARY_SEATING_FALLBACKS: Record<string, TableSeatingOption[]> = {
-    'sanctuary-positano': [
-        {
-            id: 'cliffside-terrace',
-            label: 'CLIFFSIDE EDGE TERRACE',
-            description: 'First-line panoramic horizon view overlooking the Tyrrhenian Sea.',
-        },
-        {
-            id: 'sommelier-alcove',
-            label: 'PRIVATE CELLAR ALCOVE',
-            description: 'Historic Roman limestone vault with dedicated master sommelier service.',
-        },
-        {
-            id: 'interior-loggia',
-            label: 'SANCTUARY PANORAMIC LOGGIA',
-            description: 'Acoustically secluded indoor salon with floor-to-ceiling glass arches.',
-        },
-    ],
-    'sanctuary-engadin': [
-        {
-            id: 'glacier-window',
-            label: 'GLACIER OBSERVATORY WINDOW',
-            description: 'Panoramic alpine glass framing the snow-covered Bernina peaks.',
-        },
-        {
-            id: 'stone-pine-stube',
-            label: 'HERITAGE STONE-PINE STUBE',
-            description: 'Centuries-old Swiss timbered dining room with warm candlelight.',
-        },
-        {
-            id: 'hearthside-alcove',
-            label: 'HEARTHSIDE ALCOVE',
-            description: 'Intimate granite fireside seating with private sommelier attention.',
-        },
-    ],
-    'sanctuary-antibes': [
-        {
-            id: 'umbrella-pine-terrace',
-            label: 'UMBRELLA PINE TERRACE',
-            description: 'Candlelit Provençal terrace beneath ancient Mediterranean pines.',
-        },
-        {
-            id: 'cove-deck',
-            label: 'WATERFRONT COVE DECK',
-            description: 'Limestone seaside seating steps from the turquoise Mediterranean.',
-        },
-        {
-            id: 'garden-salon',
-            label: 'PROVENÇAL GARDEN SALON',
-            description: 'Secluded indoor-outdoor salon opening onto the walled rose garden.',
-        },
-    ],
-};
-
-const NEUTRAL_SEATING_FALLBACK: TableSeatingOption[] = [
-    {
-        id: 'main-salon',
-        label: 'MAIN DINING SALON',
-        description: 'Signature sanctuary dining room with curated table staging.',
-    },
-    {
-        id: 'terrace-seating',
-        label: 'OUTDOOR TERRACE',
-        description: 'Open-air sanctuary seating with panoramic views.',
-    },
-    {
-        id: 'private-alcove',
-        label: 'PRIVATE SOMMELIER ALCOVE',
-        description: 'Acoustically secluded table with dedicated cellar service.',
-    },
-];
-
-function resolveSeatingOptions(
-    dbOptions?: TableSeatingOption[],
-    sanctuarySlug?: string
+function normalizeSeatingOptions(
+    dbOptions?: Array<TableSeatingOption | string>
 ): TableSeatingOption[] {
-    if (Array.isArray(dbOptions) && dbOptions.length > 0) {
-        return dbOptions;
+    if (!Array.isArray(dbOptions) || dbOptions.length === 0) {
+        return [];
     }
-    if (sanctuarySlug && SANCTUARY_SEATING_FALLBACKS[sanctuarySlug]) {
-        return SANCTUARY_SEATING_FALLBACKS[sanctuarySlug];
-    }
-    return NEUTRAL_SEATING_FALLBACK;
+    return dbOptions.map(function (opt, index) {
+        if (typeof opt === 'string') {
+            return {
+                id: `seating-${index}`,
+                label: opt,
+            };
+        }
+        return opt;
+    });
 }
 
 // ============================================================================
@@ -316,23 +254,25 @@ function resolveSeatingOptions(
 export function ExperienceSchedulingForm({
     bookingType = 'EXPERIENCE',
     experienceCategory,
-    sanctuarySlug,
     seatingOptions,
     diningDetails,
     values,
     departureSlots,
+    slotBookingsByDate = {},
     provisions,
     currencySymbol = '€',
     minDateIso,
     maxDateIso,
+    operatingDays,
+    fullyBookedDates,
     onChange,
     disabled = false,
 }: ExperienceSchedulingFormProps) {
     const isDining = bookingType === 'DINING_RESERVATION';
 
     const resolvedSeatingOptions = useMemo(function () {
-        return resolveSeatingOptions(seatingOptions, sanctuarySlug);
-    }, [seatingOptions, sanctuarySlug]);
+        return normalizeSeatingOptions(seatingOptions);
+    }, [seatingOptions]);
 
     const section02Copy = useMemo(function () {
         return resolveSection02Copy(bookingType, experienceCategory);
@@ -353,7 +293,6 @@ export function ExperienceSchedulingForm({
         return toISODate(new Date());
     }, [values.selectedDateIso, values.selectedDateDisplay]);
 
-    // Close calendar on outside click
     useEffect(function () {
         if (!isCalendarOpen) return;
 
@@ -391,10 +330,21 @@ export function ExperienceSchedulingForm({
 
     function handleSelectSingleDate(isoDate: string) {
         const display = formatEditorialDateDisplay(isoDate);
+        const nextDateCounts = slotBookingsByDate[isoDate] || {};
+        const currentSlot = departureSlots.find(function (s) {
+            return s.id === values.selectedDepartureSlotId;
+        });
+
+        const isCurrentFullOnNextDate =
+            currentSlot &&
+            typeof currentSlot.maxCapacity === 'number' &&
+            (nextDateCounts[currentSlot.id] || 0) >= currentSlot.maxCapacity;
+
         onChange({
             selectedDateIso: isoDate,
             checkOutDateIso: isoDate,
             selectedDateDisplay: display,
+            ...(isCurrentFullOnNextDate ? { selectedDepartureSlotId: '' } : {}),
         });
         setIsCalendarOpen(false);
     }
@@ -416,7 +366,6 @@ export function ExperienceSchedulingForm({
                 aria-labelledby="section-01-heading"
                 className="bg-white border border-[#e8e4dc] p-6 lg:p-8 space-y-6 shadow-[0_4px_24px_rgba(31,30,29,0.02)]"
             >
-                {/* Section Header */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#e8e4dc]/70 pb-4">
                     <div className="flex items-baseline gap-3">
                         <span className="text-[11px] font-mono tracking-[0.2em] text-[#8e763b] font-semibold">
@@ -451,9 +400,7 @@ export function ExperienceSchedulingForm({
                     </div>
                 </div>
 
-                {/* Single-Date Selector & Party Stepper */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
-                    {/* Single-Date Picker */}
                     <div ref={datePickerContainerRef} className="relative space-y-2">
                         <div className="flex items-center justify-between">
                             <span className="block text-[10px] font-mono tracking-[0.22em] uppercase text-[#716f6a]">
@@ -473,7 +420,6 @@ export function ExperienceSchedulingForm({
                             )}
                         </div>
 
-                        {/* Interactive Clickable Date Card Trigger */}
                         <div
                             role="button"
                             tabIndex={values.isDateLocked || disabled ? -1 : 0}
@@ -534,14 +480,15 @@ export function ExperienceSchedulingForm({
                             </div>
                         </div>
 
-                        {/* Single-Date Calendar Popover */}
                         {isCalendarOpen && !values.isDateLocked && (
-                            <div className="absolute top-full left-0 mt-2 z-50">
+                            <div className="absolute top-full left-0 z-50">
                                 <SingleDateCalendar
                                     isOpen={isCalendarOpen && !values.isDateLocked}
                                     selectedDateIso={resolvedDateIso}
                                     minDateIso={minDateIso}
                                     maxDateIso={maxDateIso}
+                                    operatingDays={operatingDays}
+                                    fullyBookedDates={fullyBookedDates}
                                     onSelectDate={handleSelectSingleDate}
                                     onClose={function () {
                                         setIsCalendarOpen(false);
@@ -551,7 +498,6 @@ export function ExperienceSchedulingForm({
                         )}
                     </div>
 
-                    {/* Party Composition / Covers Stepper */}
                     <div className="space-y-2">
                         <span className="block text-[10px] font-mono tracking-[0.22em] uppercase text-[#716f6a]">
                             {isDining
@@ -619,54 +565,78 @@ export function ExperienceSchedulingForm({
                     </div>
                 </div>
 
-                {/* Departure Window / Seating Service Selector */}
-                <div className="space-y-2.5 pt-1">
-                    <span className="block text-[10px] font-mono tracking-[0.22em] uppercase text-[#716f6a]">
-                        {isDining ? 'SELECT SEATING SERVICE / TABLE TIME' : 'SELECT PREFERRED SESSION'}
-                    </span>
+                {departureSlots.length > 0 && (
+                    <div className="space-y-2.5">
+                        <span className="block text-[10px] font-mono tracking-[0.22em] uppercase text-[#716f6a]">
+                            {isDining ? 'SELECT SEATING SERVICE / TABLE TIME' : 'SELECT PREFERRED SESSION'}
+                        </span>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {departureSlots.map(function (slot) {
-                            const isSelected = values.selectedDepartureSlotId === slot.id;
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            {departureSlots.map(function (slot) {
+                                const dateCounts = slotBookingsByDate[resolvedDateIso] ?? {};
+                                const bookedCount = dateCounts[slot.id] ?? 0;
 
-                            return (
-                                <label
-                                    key={slot.id}
-                                    className={`p-4 border cursor-pointer transition-all flex items-start gap-3 ${
-                                        isSelected
-                                            ? 'bg-white border-[#1f1e1d] ring-1 ring-[#1f1e1d] shadow-[0_2px_12px_rgba(31,30,29,0.05)]'
-                                            : 'bg-[#fcf9f4] border-[#e8e4dc] hover:border-[#bfa76f]'
-                                    }`}
-                                >
-                                    <input
-                                        type="radio"
-                                        name="departureSlot"
-                                        value={slot.id}
-                                        checked={isSelected}
-                                        disabled={disabled}
-                                        onChange={function () {
-                                            onChange({ selectedDepartureSlotId: slot.id });
-                                        }}
-                                        className="mt-1 w-4 h-4 accent-[#1f1e1d]"
-                                    />
-                                    <div className="flex-1 space-y-1">
-                                        <div className="flex items-center justify-between gap-2">
-                                            <span className="text-[11px] font-mono tracking-[0.18em] uppercase font-semibold text-[#1f1e1d]">
-                                                {slot.label}
-                                            </span>
-                                            <span className="text-[11px] font-mono text-[#8e763b] font-semibold">
-                                                {slot.timeDisplay}
-                                            </span>
+                                const isFull =
+                                    typeof slot.maxCapacity === 'number'
+                                        ? bookedCount >= slot.maxCapacity
+                                        : Boolean(slot.isFull);
+
+                                const isSelected =
+                                    values.selectedDepartureSlotId === slot.id && !isFull;
+
+                                const remaining =
+                                    typeof slot.maxCapacity === 'number'
+                                        ? Math.max(0, slot.maxCapacity - bookedCount)
+                                        : null;
+
+                                return (
+                                    <label
+                                        key={slot.id}
+                                        className={`p-4 border transition-all flex items-start gap-3 ${
+                                            isFull
+                                                ? 'bg-[#f6f3ee]/60 border-[#e8e4dc] opacity-55 cursor-not-allowed'
+                                                : isSelected
+                                                ? 'bg-white border-[#1f1e1d] ring-1 ring-[#1f1e1d] shadow-[0_2px_12px_rgba(31,30,29,0.05)] cursor-pointer'
+                                                : 'bg-[#fcf9f4] border-[#e8e4dc] hover:border-[#bfa76f] cursor-pointer'
+                                        }`}
+                                    >
+                                        <input
+                                            type="radio"
+                                            name="departureSlot"
+                                            value={slot.id}
+                                            checked={isSelected}
+                                            disabled={disabled || isFull}
+                                            onChange={function () {
+                                                if (!isFull) {
+                                                    onChange({ selectedDepartureSlotId: slot.id });
+                                                }
+                                            }}
+                                            className="mt-1 w-4 h-4 accent-[#1f1e1d]"
+                                        />
+                                        <div className="flex-1 space-y-1">
+                                            <div className="flex items-center justify-between gap-2">
+                                                <span className="text-[11px] font-mono tracking-[0.18em] uppercase font-semibold text-[#1f1e1d]">
+                                                    {slot.label}
+                                                </span>
+                                                <span className="text-[11px] font-mono text-[#8e763b] font-semibold">
+                                                    {isFull ? 'FULLY BOOKED' : slot.timeDisplay}
+                                                </span>
+                                            </div>
+                                            <p className="text-[11px] text-[#716f6a] leading-relaxed">
+                                                {slot.description}
+                                            </p>
+                                            {!isFull && remaining !== null && remaining <= 3 && (
+                                                <p className="text-[9.5px] font-mono uppercase tracking-[0.16em] text-[#8e763b]">
+                                                    {remaining} {remaining === 1 ? 'Allocation' : 'Allocations'} Remaining
+                                                </p>
+                                            )}
                                         </div>
-                                        <p className="text-[11px] text-[#716f6a] leading-relaxed">
-                                            {slot.description}
-                                        </p>
-                                    </div>
-                                </label>
-                            );
-                        })}
+                                    </label>
+                                );
+                            })}
+                        </div>
                     </div>
-                </div>
+                )}
             </section>
 
             {/* ===================================================================== */}
@@ -676,7 +646,6 @@ export function ExperienceSchedulingForm({
                 aria-labelledby="section-02-heading"
                 className="bg-white border border-[#e8e4dc] p-6 lg:p-8 space-y-6 shadow-[0_4px_24px_rgba(31,30,29,0.02)]"
             >
-                {/* Section Header */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#e8e4dc]/70 pb-4">
                     <div className="flex items-baseline gap-3">
                         <span className="text-[11px] font-mono tracking-[0.2em] text-[#8e763b] font-semibold">
@@ -695,8 +664,7 @@ export function ExperienceSchedulingForm({
                     </span>
                 </div>
 
-                {/* Table Seating Preferences (Only displayed when isDining) */}
-                {isDining && (
+                {isDining && resolvedSeatingOptions.length > 0 && (
                     <div className="space-y-2.5">
                         <span className="block text-[10px] font-mono tracking-[0.22em] uppercase text-[#716f6a]">
                             TABLE SEATING PLACEMENT
@@ -724,9 +692,11 @@ export function ExperienceSchedulingForm({
                                         <p className="text-[11px] font-mono tracking-[0.16em] uppercase font-semibold text-[#1f1e1d]">
                                             {option.label}
                                         </p>
-                                        <p className="text-[11px] text-[#716f6a] mt-1 leading-snug">
-                                            {option.description}
-                                        </p>
+                                        {option.description && (
+                                            <p className="text-[11px] text-[#716f6a] mt-1 leading-snug">
+                                                {option.description}
+                                            </p>
+                                        )}
                                     </button>
                                 );
                             })}
@@ -734,7 +704,6 @@ export function ExperienceSchedulingForm({
                     </div>
                 )}
 
-                {/* Provisions / Ritual Enhancements / Sommelier Pairings Checklist */}
                 {provisions.length > 0 && (
                     <div className="space-y-3">
                         <span className="block text-[10px] font-mono tracking-[0.22em] uppercase text-[#716f6a]">
@@ -783,7 +752,6 @@ export function ExperienceSchedulingForm({
                     </div>
                 )}
 
-                {/* Directives Textarea */}
                 <div className="space-y-2 pt-1">
                     <label
                         htmlFor="gastronomic-directives"
@@ -815,7 +783,6 @@ export function ExperienceSchedulingForm({
                 aria-labelledby="section-03-heading"
                 className="bg-white border border-[#e8e4dc] p-6 lg:p-8 space-y-6 shadow-[0_4px_24px_rgba(31,30,29,0.02)]"
             >
-                {/* Section Header */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#e8e4dc]/70 pb-4">
                     <div className="flex items-baseline gap-3">
                         <span className="text-[11px] font-mono tracking-[0.2em] text-[#8e763b] font-semibold">
@@ -834,9 +801,7 @@ export function ExperienceSchedulingForm({
                     </span>
                 </div>
 
-                {/* Patron Fields Grid */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                    {/* Lead Patron */}
                     <div className="space-y-1.5">
                         <label
                             htmlFor="lead-patron-name"
@@ -856,7 +821,6 @@ export function ExperienceSchedulingForm({
                         />
                     </div>
 
-                    {/* Sanctuary Residence */}
                     <div className="space-y-1.5">
                         <label
                             htmlFor="sanctuary-residence"
@@ -877,7 +841,6 @@ export function ExperienceSchedulingForm({
                         />
                     </div>
 
-                    {/* Direct Telephony using SovereignPhoneInput */}
                     <div className="space-y-1.5 md:col-span-2">
                         <SovereignPhoneInput
                             selectedIso={values.directPhoneIso}
@@ -889,7 +852,6 @@ export function ExperienceSchedulingForm({
                         />
                     </div>
 
-                    {/* Digital Inscription Email */}
                     <div className="space-y-1.5 md:col-span-2">
                         <label
                             htmlFor="nautical-pass-email"
@@ -912,7 +874,6 @@ export function ExperienceSchedulingForm({
                     </div>
                 </div>
 
-                {/* Authorization & Protocol Checkbox */}
                 <label className="flex items-start gap-3 p-4 bg-[#f6f3ee] border border-[#e8e4dc] cursor-pointer">
                     <input
                         type="checkbox"
@@ -935,3 +896,4 @@ export function ExperienceSchedulingForm({
 }
 
 export default ExperienceSchedulingForm;
+

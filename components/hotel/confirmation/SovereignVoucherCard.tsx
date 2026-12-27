@@ -44,6 +44,7 @@ export interface VoucherFolioAccounting {
     currencyCode: string;
     suiteTariffTotal: number;
     experiencesTotal?: number;
+    diningTotal?: number;
     sovereignDiscountTotal?: number;
     cityTaxAndResortDues: number;
     hospitalityVatPercentage: number;
@@ -59,6 +60,7 @@ export interface VoucherFolioAccounting {
     vatInvoiceNumber: string;
     payments?: VoucherFolioTransaction[];
 }
+
 
 export interface ResidenceHostLiaison {
     name: string;
@@ -106,6 +108,7 @@ export function SovereignVoucherCard({
     } = data;
 
     const experiencesTotal = accounting.experiencesTotal ?? 0;
+    const diningTotal = accounting.diningTotal ?? 0;
     const sovereignDiscountTotal = accounting.sovereignDiscountTotal ?? 0;
     const depositPaid = accounting.depositPaid ?? 0;
     const balanceDue =
@@ -327,6 +330,19 @@ export function SovereignVoucherCard({
                                 </div>
                             )}
 
+                            {/* Curated Dining Reservations */}
+                            {diningTotal > 0 && (
+                                <div className="flex items-center justify-between text-[#5f5c56]">
+                                    <span>Curated Dining Reservations</span>
+                                    <span className="font-medium text-[#1f1e1d]">
+                                        {formatMoney(
+                                            accounting.currencySymbol,
+                                            diningTotal
+                                        )}
+                                    </span>
+                                </div>
+                            )}
+
                             {/* Sovereign Courtesy Discount */}
                             {sovereignDiscountTotal > 0 && (
                                 <div className="flex items-center justify-between text-[#8e763b]">
@@ -349,13 +365,13 @@ export function SovereignVoucherCard({
                             </div>
 
                             {/* Cleaning Fee */}
-                            {accounting.cleaningFee && (
+                            {(Number(accounting.cleaningFee) > 0) && (
                                 <div className="flex items-center justify-between text-[#5f5c56]">
                                     <span>Sanctuary Preparation Fee</span>
                                     <span className="font-medium text-[#1f1e1d]">
                                         {formatMoney(
                                             accounting.currencySymbol,
-                                            accounting.cleaningFee
+                                            accounting.cleaningFee || 0
                                         )}
                                     </span>
                                 </div>
@@ -521,22 +537,33 @@ export function SovereignVoucherCard({
 
                         <div className="divide-y divide-[#eeeae2]">
                             {data.inscribedActivities.map(function (item) {
+                                const isDining =
+                                    item.itemType === 'DINING_RESERVATION' ||
+                                    item.itemType === 'DINING';
+
                                 return (
                                     <div
                                         key={item.id}
                                         className="py-2.5 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
                                     >
                                         <div>
-                                            <span className="font-serif font-medium text-[#1f1e1d] block">
-                                                {item.title}
-                                            </span>
-                                            <span className="text-[11px] text-[#78756d] font-sans font-light">
+                                            <div className="flex items-center gap-2">
+                                                <span className="font-serif font-medium text-[#1f1e1d]">
+                                                    {item.title}
+                                                </span>
+                                                <span className="px-1.5 py-0.5 bg-white border border-[#ded9ce] text-[9px] font-mono uppercase tracking-wider text-[#8e763b]">
+                                                    {isDining ? 'Dining' : 'Experience'}
+                                                </span>
+                                            </div>
+                                            <span className="text-[11px] text-[#78756d] font-sans font-light block mt-0.5">
                                                 {item.scheduledDateDisplay
                                                     ? `${item.scheduledDateDisplay} • `
                                                     : ''}
                                                 {item.totalPrice > 0
                                                     ? `${item.currency} ${item.totalPrice.toLocaleString()}`
-                                                    : 'Complimentary Privilege'}
+                                                    : isDining
+                                                      ? 'À la carte'
+                                                      : 'Complimentary Privilege'}
                                             </span>
                                         </div>
 
@@ -552,13 +579,16 @@ export function SovereignVoucherCard({
                                                             : stay.suiteTitle
                                                     }
                                                     bookingType={
-                                                        item.itemType === 'DINING_RESERVATION' ||
-                                                        item.itemType === 'DINING'
+                                                        isDining
                                                             ? 'DINING_RESERVATION'
                                                             : 'EXPERIENCE'
                                                     }
                                                     lineItemId={item.id}
-                                                    label="Cancel Activity"
+                                                    label={
+                                                        isDining
+                                                            ? 'Cancel Reservation'
+                                                            : 'Cancel Activity'
+                                                    }
                                                 />
                                             )}
                                     </div>

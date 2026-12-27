@@ -39,6 +39,8 @@ export type BookingStatus =
 export type LineItemType =
     | 'ROOM_STAY'
     | 'EXPERIENCE'
+    | 'DINING_RESERVATION'
+    | 'DINING'
     | 'WELLNESS_SPA'
     | 'TRANSFER'
     | 'GASTRONOMY'
@@ -340,19 +342,60 @@ export function mapBookingToSovereignVoucher(
     const suiteTariffTotal =
         booking.roomNightlyTotal ??
         (booking.accommodationCategory?.basePriceNightly || 3450) * nights;
-    const experiencesTotal = booking.experiencesTotal ?? 0;
+
+    let experiencesTotal = 0;
+    let diningTotal = 0;
+
+    if (Array.isArray(booking.lineItems) && booking.lineItems.length > 0) {
+        for (let i = 0; i < booking.lineItems.length; i++) {
+            const li = booking.lineItems[i];
+            const itemTotal =
+                typeof li.totalPrice === 'number'
+                    ? li.totalPrice
+                    : li.unitPrice * li.quantity;
+
+            if (
+                li.itemType === 'DINING_RESERVATION' ||
+                li.itemType === 'DINING' ||
+                li.itemType === 'GASTRONOMY'
+            ) {
+                diningTotal += itemTotal;
+            } else if (
+                li.itemType === 'EXPERIENCE' ||
+                li.itemType === 'WELLNESS_SPA' ||
+                li.itemType === 'TRANSFER' ||
+                Boolean(li.experience)
+            ) {
+                experiencesTotal += itemTotal;
+            }
+        }
+    } else {
+        experiencesTotal = booking.experiencesTotal ?? 0;
+    }
+
     const sovereignDiscountTotal = booking.sovereignDiscountTotal ?? 0;
     const cityTaxAndResortDues = booking.cityTaxTotal ?? 5 * guests * nights;
     const hospitalityVatPercentage = booking.accommodationCategory?.vatRate ?? 0;
 
-    const hospitalityVatAmount = Math.round(((suiteTariffTotal + experiencesTotal + (booking.accommodationCategory?.cleaningFee || 0) - sovereignDiscountTotal)* hospitalityVatPercentage) / 100);
-    const grandTotal =
+    const hospitalityVatAmount = Math.round(
+        ((suiteTariffTotal +
+            experiencesTotal +
+            diningTotal +
+            (booking.accommodationCategory?.cleaningFee || 0) -
+            sovereignDiscountTotal) *
+            hospitalityVatPercentage) /
+            100
+    );
+    const grandTotal = Math.round(
         booking.grandTotal ??
         Math.max(0, suiteTariffTotal - sovereignDiscountTotal) +
             experiencesTotal +
+            diningTotal +
             cityTaxAndResortDues +
-            hospitalityVatAmount + 
-            (booking.accommodationCategory?.cleaningFee || 0);
+            hospitalityVatAmount +
+            (booking.accommodationCategory?.cleaningFee || 0)
+    )
+
 
     const depositPaid = booking.depositPaid ?? 0;
     const balanceDueAtCheckIn =
@@ -462,6 +505,7 @@ export function mapBookingToSovereignVoucher(
         currencyCode: currency,
         suiteTariffTotal,
         experiencesTotal,
+        diningTotal,
         sovereignDiscountTotal,
         cityTaxAndResortDues,
         hospitalityVatPercentage,
@@ -486,8 +530,7 @@ export function mapBookingToSovereignVoucher(
                   return (
                       li.itemType === 'EXPERIENCE' ||
                       li.itemType === 'DINING_RESERVATION' ||
-                      li.itemType === 'DINING' ||
-                      Boolean(li.experience)
+                      li.itemType === 'DINING'
                   );
               })
               .map(function (li) {

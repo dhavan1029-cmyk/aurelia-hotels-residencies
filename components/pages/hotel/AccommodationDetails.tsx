@@ -10,7 +10,7 @@ import {
     BasicAccommodationBookingParams,
     mapAccommodationDetails,
     mapAccommodationSiblings,
-} from '@/lib/hotel/mappers/AccommodationDetailsMapper';
+} from '@/lib/hotel/mappers/accommodationDetailsMapper';
 
 export type AccommodationWithSanctuaryPayload = Prisma.AccommodationCategoryGetPayload<{
     include: {

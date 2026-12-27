@@ -5,7 +5,7 @@ import type {
     SuiteFeatureItem,
     SuitePrivilegeItem,
 } from '@/components/hotel/SuiteCard';
-import type { AccommodationBookingContext } from '@/lib/hotel/mappers/AccommodationDetailsMapper';
+import type { AccommodationBookingContext } from '@/lib/hotel/mappers/accommodationDetailsMapper';
 import { JsonObject } from '../types';
 
 // ============================================================================

@@ -182,8 +182,6 @@ function EncounterCard({
             sanctuarySlug ? `&sanctuary=${encodeURIComponent(sanctuarySlug)}` : ''
         }`;
 
-        console.log(`/experiencesAndDiningVenues${item.imageUrl}`)
-
     return (
         <article className="bg-white border border-[#e8e4dc] flex flex-col justify-between shadow-[0_4px_20px_rgba(31,30,29,0.03)] overflow-hidden group">
             <div>

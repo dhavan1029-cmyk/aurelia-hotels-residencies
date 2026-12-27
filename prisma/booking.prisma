@@ -58,7 +58,7 @@ model Booking {
 model BookingLineItem {
   id              String      @id @default(cuid())
   bookingId       String
-  itemType        String
+  itemType        LineItemType
   title           String
   description     String?
   quantity        Int         @default(1)

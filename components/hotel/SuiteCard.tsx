@@ -15,7 +15,7 @@ import {
     Sparkles,
     type LucideIcon,
 } from 'lucide-react';
-import { AccommodationBookingContext } from '@/lib/hotel/mappers/AccommodationDetailsMapper';
+import { AccommodationBookingContext } from '@/lib/hotel/mappers/accommodationDetailsMapper';
 import type { BookedDateRange } from '@/lib/utils/availability';
 
 const amenityIcons: Record<string, LucideIcon> = {

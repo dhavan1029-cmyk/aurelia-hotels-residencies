@@ -143,8 +143,6 @@ export async function registerPatronAction(payload: RegisterPatronPayload) {
             payload.sovereignTier
         );
 
-        console.log(payload.phoneNumber, payload.phoneCountryIso);
-
         const createdUser = await prisma.user.create({
             data: {
                 email: payload.email,

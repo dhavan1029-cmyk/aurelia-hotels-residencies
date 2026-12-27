@@ -9,7 +9,6 @@ import { CurrencyCode } from '@/lib/data/currencyCatalog';
 import {
     BookingStatus,
     CountryIso2,
-    HousekeepingStatus,
     LineItemType,
     PaymentFolioStatus,
     PillowType,
@@ -94,6 +93,76 @@ function resolveSovereignDiscountPercent(tier?: SovereignTier | null): number {
     }
 }
 
+interface ParsedSlot {
+    id: string;
+    label: string;
+    time: string;
+    timeDisplay: string;
+}
+
+interface ParsedExtra {
+    id: string;
+    title: string;
+    price: number;
+}
+
+function parseSlotsJson(raw: unknown): ParsedSlot[] {
+    if (!Array.isArray(raw)) return [];
+    const result: ParsedSlot[] = [];
+
+    for (const item of raw) {
+        if (item && typeof item === 'object' && !Array.isArray(item)) {
+            const obj = item as Record<string, unknown>;
+            if (typeof obj.id === 'string' && typeof obj.label === 'string') {
+                result.push({
+                    id: obj.id,
+                    label: obj.label,
+                    time: typeof obj.time === 'string' ? obj.time : '',
+                    timeDisplay:
+                        typeof obj.timeDisplay === 'string'
+                            ? obj.timeDisplay
+                            : typeof obj.time === 'string'
+                            ? obj.time
+                            : '',
+                });
+            }
+        }
+    }
+
+    return result;
+}
+
+function parseExtrasJson(raw: unknown): ParsedExtra[] {
+    if (!Array.isArray(raw)) return [];
+    const result: ParsedExtra[] = [];
+
+    for (const item of raw) {
+        if (item && typeof item === 'object' && !Array.isArray(item)) {
+            const obj = item as Record<string, unknown>;
+            if (
+                typeof obj.id === 'string' &&
+                typeof obj.title === 'string' &&
+                typeof obj.price === 'number'
+            ) {
+                result.push({
+                    id: obj.id,
+                    title: obj.title,
+                    price: obj.price,
+                });
+            }
+        }
+    }
+
+    return result;
+}
+
+function buildScheduledTimeUtc(dateIso: string, timeStr: string): Date | null {
+    if (!dateIso || !timeStr) return null;
+    const match = /^(\d{2}):(\d{2})/.exec(timeStr.trim());
+    if (!match) return null;
+    return new Date(`${dateIso}T${match[1]}:${match[2]}:00Z`);
+}
+
 // ============================================================================
 // 2. SHARED BOOKING CREATION HELPER (USED BY BOTH FLOWS)
 // ============================================================================
@@ -112,6 +181,9 @@ async function executeBookingTransaction(
 
     const checkInDate = parseDateUtc(payload.checkInDate);
     const checkOutDate = parseDateUtc(payload.checkOutDate);
+    const checkInUtcMidnight = new Date(`${payload.checkInDate}T00:00:00Z`);
+    const checkOutUtcMidnight = new Date(`${payload.checkOutDate}T00:00:00Z`);
+
     const nightsCount = Math.max(
         1,
         Math.round((checkOutDate.getTime() - checkInDate.getTime()) / (1000 * 60 * 60 * 24))
@@ -123,8 +195,21 @@ async function executeBookingTransaction(
     const sanctuary = await prisma.sanctuary.findUnique({
         where: { id: payload.sanctuaryId },
         include: {
-            accommodations: true,
+            accommodations: {
+                include: {
+                    rateRules: {
+                        where: {
+                            isActive: true,
+                            startDate: { lte: checkOutUtcMidnight },
+                            endDate: { gte: checkInUtcMidnight },
+                        },
+                        orderBy: { createdAt: 'desc' },
+                        take: 1,
+                    },
+                },
+            },
             experiences: true,
+            diningVenues: true,
             staff: {
                 where: {
                     isActive: true,
@@ -153,10 +238,21 @@ async function executeBookingTransaction(
         };
     }
 
-    const selectedAddOnIds = sensory.selectedAddOnIds || [];
-    const matchedExperiences = sanctuary.experiences.filter(function (exp) {
-        return selectedAddOnIds.includes(exp.id);
-    });
+    // Build selected experience & dining line items
+    const selectedExperiences = sensory.selectedExperiences || [];
+    const activityLineItemsData: Array<{
+        experienceId?: string;
+        itemType: LineItemType;
+        title: string;
+        description: string;
+        quantity: number;
+        unitPrice: number;
+        totalPrice: number;
+        currency: CurrencyCode;
+        durationMinutes: number | null;
+        scheduledDate: Date;
+        scheduledTime: Date | null;
+    }> = [];
 
     const currencyCode = (
         accommodation.currency ||
@@ -164,11 +260,119 @@ async function executeBookingTransaction(
         'EUR'
     ).toUpperCase() as CurrencyCode;
 
-    const nightlyRate = accommodation.basePriceNightly;
+    for (const sel of selectedExperiences) {
+        const scheduledDate = new Date(`${sel.scheduledDate}T00:00:00Z`);
+
+        if (sel.kind === 'DINING_RESERVATION') {
+            const venue = sanctuary.diningVenues.find(function (v) {
+                return v.id === sel.experienceId;
+            });
+            if (!venue) continue;
+
+            const slots = parseSlotsJson(venue.dailySlots);
+            const matchedSlot = slots.find(function (s) {
+                return s.id === sel.slotId;
+            });
+
+            const extras = parseExtrasJson(venue.optionalAddOns).filter(function (ex) {
+                return sel.selectedAddOnIds.includes(ex.id);
+            });
+            const extrasTotal = extras.reduce(function (sum, ex) {
+                return sum + ex.price;
+            }, 0);
+
+            const unitPrice = Number(venue.tastingMenuPrice ?? 0);
+            const lineTotal = unitPrice * totalGuests + extrasTotal;
+
+            const noteParts: string[] = [];
+            if (matchedSlot) noteParts.push(`Service: ${matchedSlot.label}`);
+            if (sel.tableSeatingPreference) noteParts.push(`Seating: ${sel.tableSeatingPreference}`);
+            if (extras.length > 0) {
+                noteParts.push(
+                    `Pairings: ${extras.map(function (e) { return e.title; }).join(', ')}`
+                );
+            }
+
+            activityLineItemsData.push({
+                itemType: LineItemType.DINING_RESERVATION,
+                title: venue.name,
+                description:
+                    noteParts.length > 0
+                        ? noteParts.join(' • ')
+                        : venue.description || 'Michelin & Sanctuary Dining Reservation.',
+                quantity: totalGuests,
+                unitPrice,
+                totalPrice: lineTotal,
+                currency: currencyCode,
+                durationMinutes: null,
+                scheduledDate,
+                scheduledTime: matchedSlot
+                    ? buildScheduledTimeUtc(sel.scheduledDate, matchedSlot.time)
+                    : null,
+            });
+        } else {
+            const exp = sanctuary.experiences.find(function (e) {
+                return e.id === sel.experienceId;
+            });
+            if (!exp) continue;
+
+            const slots = parseSlotsJson(exp.dailySlots);
+            const matchedSlot = slots.find(function (s) {
+                return s.id === sel.slotId;
+            });
+
+            const extras = parseExtrasJson(exp.optionalAddOns).filter(function (ex) {
+                return sel.selectedAddOnIds.includes(ex.id);
+            });
+            const extrasTotal = extras.reduce(function (sum, ex) {
+                return sum + ex.price;
+            }, 0);
+
+            const unitPrice = Number(exp.pricePerPerson || 0);
+            const lineTotal = unitPrice * totalGuests + extrasTotal;
+
+            const noteParts: string[] = [];
+            if (matchedSlot) noteParts.push(`Session: ${matchedSlot.label}`);
+            if (extras.length > 0) {
+                noteParts.push(
+                    `Provisions: ${extras.map(function (e) { return e.title; }).join(', ')}`
+                );
+            }
+
+            activityLineItemsData.push({
+                experienceId: exp.id,
+                itemType: LineItemType.EXPERIENCE,
+                title: exp.title,
+                description:
+                    noteParts.length > 0
+                        ? noteParts.join(' • ')
+                        : exp.tagline ||
+                          'Curated sanctuary immersion orchestrated by resident majordomo.',
+                quantity: totalGuests,
+                unitPrice,
+                totalPrice: lineTotal,
+                currency: currencyCode,
+                durationMinutes: exp.durationMinutes || null,
+                scheduledDate,
+                scheduledTime: matchedSlot
+                    ? buildScheduledTimeUtc(sel.scheduledDate, matchedSlot.time)
+                    : null,
+            });
+        }
+    }
+
+    const activeRule = accommodation.rateRules[0] ?? null;
+    const nightlyRate =
+        activeRule?.fixedOverridePrice != null
+            ? Number(activeRule.fixedOverridePrice)
+            : Math.round(
+                  Number(accommodation.basePriceNightly) * (activeRule?.multiplier ?? 1.0)
+              );
+
     const roomNightlyTotal = nightlyRate * nightsCount;
 
-    const experiencesTotal = matchedExperiences.reduce(function (sum, exp) {
-        return sum + (exp.pricePerPerson || 0) * totalGuests;
+    const experiencesTotal = activityLineItemsData.reduce(function (sum, item) {
+        return sum + item.totalPrice;
     }, 0);
 
     const discountPercent = resolveSovereignDiscountPercent(userSovereignTier);
@@ -212,11 +416,10 @@ async function executeBookingTransaction(
     const cardLast4 = cleanCardDigits.length >= 4 ? cleanCardDigits.slice(-4) : '8829';
 
     const createdBooking = await prisma.$transaction(async function (tx) {
-
         const availableUnit = await tx.roomUnit.findFirst({
             where: {
                 accommodationId: payload.accommodationCategoryId,
-                // isOccupied: false,
+                maintenanceFlag: false,
                 bookings: {
                     none: {
                         bookingType: 'ACCOMMODATION',
@@ -250,9 +453,7 @@ async function executeBookingTransaction(
                 user: { connect: { id: resolvedUserId } },
                 sanctuary: { connect: { id: sanctuary.id } },
                 accommodationCategory: { connect: { id: accommodation.id } },
-                ...(availableUnit
-                    ? { roomUnit: { connect: { id: availableUnit.id } } }
-                    : {}),
+                roomUnit: { connect: { id: availableUnit.id } },
 
                 guestTitle: patron.title || 'Mr.',
                 guestFirstName: patron.firstName.trim(),
@@ -293,8 +494,6 @@ async function executeBookingTransaction(
                 ...(assignedMajordomo
                     ? { assignedMajordomo: { connect: { id: assignedMajordomo.id } } }
                     : {}),
-                
-                roomUnit: { connect: { id: availableUnit.id } },
 
                 lineItems: {
                     create: [
@@ -307,23 +506,7 @@ async function executeBookingTransaction(
                             totalPrice: roomNightlyTotal,
                             currency: currencyCode,
                         },
-                        ...matchedExperiences.map(function (exp) {
-                            const lineTotal = (exp.pricePerPerson || 0) * totalGuests;
-                            return {
-                                experienceId: exp.id,
-                                itemType: LineItemType.EXPERIENCE,
-                                title: exp.title,
-                                description:
-                                    exp.tagline ||
-                                    'Curated sanctuary immersion orchestrated by resident majordomo.',
-                                quantity: totalGuests,
-                                unitPrice: exp.pricePerPerson || 0,
-                                totalPrice: lineTotal,
-                                currency: currencyCode,
-                                durationMinutes: exp.durationMinutes || null,
-                                scheduledDate: checkInDate,
-                            };
-                        }),
+                        ...activityLineItemsData,
                     ],
                 },
 
@@ -351,7 +534,6 @@ async function executeBookingTransaction(
             },
         });
 
-        
         await tx.roomUnit.update({
             where: { id: availableUnit.id },
             data: {
@@ -491,7 +673,7 @@ export async function confirmReservationAction(
             footerNote: 'This cipher remains valid for 5 minutes. No charges are finalized until your reservation is ratified.',
             signOffTeam: 'Aurelia Sanctuary Concierge Desk',
         });
-        
+
         const { error } = await resend.emails.send({
             from: process.env.EMAIL_FROM || 'concierge@aureliahotels.com',
             to: normalizedEmail,
@@ -500,12 +682,11 @@ export async function confirmReservationAction(
             text,
         });
 
-
-        if(error) {
-            console.log(error)
+        if (error) {
+            console.log(error);
             return {
-                success: false
-            }
+                success: false,
+            };
         }
 
         const cookieStore = await cookies();
@@ -646,14 +827,15 @@ export async function verifyCheckoutOtpAction(
                 select: { id: true, primaryMajordomoStaffId: true, sovereignTier: true, role: true },
             });
         }
-        
 
         // 2. Create user session
         await createUserSession(user.id, true);
 
-        if(user.role !== 'GUEST') return {
-            success: true,
-            redirectUrl: '/dashboard'
+        if (user.role !== 'GUEST') {
+            return {
+                success: true,
+                redirectUrl: '/dashboard',
+            };
         }
 
         // 3. Create the booking

@@ -1,6 +1,6 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import type { AccommodationBookingContext, BasicAccommodationBookingParams } from '@/lib/hotel/mappers/AccommodationDetailsMapper';
+import type { AccommodationBookingContext, BasicAccommodationBookingParams } from '@/lib/hotel/mappers/accommodationDetailsMapper';
 import type { SiblingAccommodationItem } from '../types/accommodations';
 
 export interface AccommodationArchitecturalSiblingsProps {

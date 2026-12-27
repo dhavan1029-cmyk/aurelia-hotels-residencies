@@ -30,41 +30,52 @@ model Sanctuary {
   staff          StaffMember[]
 }
 
+model Experience {
+  id              String            @id @default(cuid())
+  sanctuaryId     String
+  slug            String            @unique
+  title           String
+  category        String
+  tagline         String
+  durationMinutes Int
+  pricePerPerson  Float
+  currency        String            @default("EUR")
+  maxPartySize    Int               @default(6)
+  mediaData       Json
+  narrative       Json
+  scheduleData    Json
+  operatingDays   Json?
+  dailySlots      Json?
+  optionalAddOns  Json?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  bookings        BookingLineItem[]
+  sanctuary       Sanctuary         @relation(fields: [sanctuaryId], references: [id], onDelete: Cascade)
+
+  @@index([sanctuaryId])
+}
+
 model DiningVenue {
   id               String    @id @default(cuid())
   sanctuaryId      String
-  slug             String    @unique
   name             String
+  slug             String?   @unique
   cuisineType      String
-  michelinStars    Int?
-  maxPartySize     Int      @default(6)
-  tastingMenuPrice Int      @default(0)
-  currency         String   @default("EUR")
-  dressCode        String
+  description      String?
+  michelinStars    Int       @default(0)
+  dressCode        String?
+  tastingMenuPrice Float     @default(0)
+  currency         String    @default("EUR")
   hours            String
+  maxPartySize     Int       @default(8)
   mediaData        Json
-  seatingOptions   Json?  
+  seatingOptions   Json?
+  operatingDays    Json?
+  dailySlots       Json?
+  optionalAddOns   Json?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
   sanctuary        Sanctuary @relation(fields: [sanctuaryId], references: [id], onDelete: Cascade)
-}
 
-model Experience {
-  id               String            @id @default(cuid())
-  sanctuaryId      String
-  slug             String            @unique
-  title            String
-  category         String
-  tagline          String
-  durationMinutes  Int
-  pricePerPerson   Float
-  currency         String            @default("EUR")
-  maxPartySize     Int
-  mediaData        Json
-  narrative        Json
-  scheduleData     Json
-  createdAt        DateTime          @default(now())
-  updatedAt        DateTime          @updatedAt
-  bookingLineItems BookingLineItem[]
-  sanctuary        Sanctuary         @relation(fields: [sanctuaryId], references: [id], onDelete: Cascade)
+  @@index([sanctuaryId])
 }

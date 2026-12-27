@@ -8,7 +8,7 @@ import { SanctuarySelectorStrip } from '@/components/hotel/SanctuarySelectorStri
 import { getSanctuaryBySlug } from '@/lib/data/sanctuariesCatalog';
 import { prisma } from '@/lib/config/prisma';
 import { mapAccommodationCategoriesToSuiteCards } from '@/lib/hotel/mappers/accommodationsMapper';
-import type { AccommodationBookingContext } from '@/lib/hotel/mappers/AccommodationDetailsMapper';
+import type { AccommodationBookingContext } from '@/lib/hotel/mappers/accommodationDetailsMapper';
 import type { Prisma } from '@/app/generated/prisma/client';
 
 // ============================================================================
@@ -198,8 +198,6 @@ export async function HomePage({ searchParams }: HomePageProps = {}) {
         heroImage: catalogSpec.heroImage || '/limestone-villa.png',
         heroAlt: `${sanctuaryName} architecture and sea view`,
     });
-
-    // console.log('Sanctuary Media:', sanctuaryMedia);
 
     const heroImage = sanctuaryMedia.heroImage || catalogSpec.heroImage || '/limestone-villa.png';
     const heroAlt = sanctuaryMedia.heroAlt || `${sanctuaryName} architecture and sea view`;

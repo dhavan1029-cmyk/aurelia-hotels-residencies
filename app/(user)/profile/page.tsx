@@ -43,8 +43,6 @@ export default async function Page() {
 		redirect('/dashboard')
 	}
 
-	console.log('userData', userData.bookings)
-
 	const dossier = mapDossierHeaderData(userData)
 	const logistics = mapToProfileLogisticsData(userData)
 	const olfactory = mapToProfileOlfactorySectionData(userData)

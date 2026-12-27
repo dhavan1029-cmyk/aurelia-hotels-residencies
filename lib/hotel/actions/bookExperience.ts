@@ -108,6 +108,100 @@ function hashOtpToken(otp: string): string {
     return createHash('sha256').update(otp).digest('hex');
 }
 
+class SlotConflictError extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = 'SlotConflictError';
+    }
+}
+
+interface DailySlotConfig {
+    id?: string;
+    time?: string;
+    maxCapacity?: number;
+    capacity?: number;
+}
+
+function resolveSlotCapacity(
+    dailySlots: unknown,
+    departureSlotId: string,
+    departureTime: string
+): number {
+    if (!Array.isArray(dailySlots) || dailySlots.length === 0) {
+        return 1;
+    }
+
+    const matched = (dailySlots as DailySlotConfig[]).find(function (slot) {
+        return slot.id === departureSlotId || slot.time === departureTime;
+    });
+
+    if (!matched) {
+        return 1;
+    }
+
+    return Number(matched.maxCapacity ?? matched.capacity ?? 1);
+}
+
+async function assertSlotAvailable(
+    tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
+    params: {
+        isDining: boolean;
+        experienceId?: string | null;
+        itemTitle: string;
+        operatingDays: unknown;
+        dailySlots: unknown;
+        scheduledDate: Date;
+        scheduledTime: Date;
+        departureSlotId: string;
+        departureTime: string;
+    }
+): Promise<void> {
+    // 1. Enforce operatingDays (0 = Sunday ... 6 = Saturday)
+    const dayOfWeek = params.scheduledDate.getUTCDay();
+    if (
+        Array.isArray(params.operatingDays) &&
+        params.operatingDays.length > 0 &&
+        !params.operatingDays.includes(dayOfWeek)
+    ) {
+        throw new SlotConflictError(
+            `${params.itemTitle} is not operating on the selected day. Please choose an available date.`
+        );
+    }
+
+    // 2. Enforce per-slot capacity against active (non-cancelled) bookings
+    const slotCapacity = resolveSlotCapacity(
+        params.dailySlots,
+        params.departureSlotId,
+        params.departureTime
+    );
+
+    const existingCount = await tx.bookingLineItem.count({
+        where: {
+            ...(params.isDining
+                ? {
+                      itemType: 'DINING_RESERVATION',
+                      title: params.itemTitle,
+                  }
+                : {
+                      experienceId: params.experienceId!,
+                  }),
+            scheduledDate: params.scheduledDate,
+            scheduledTime: params.scheduledTime,
+            booking: {
+                status: {
+                    notIn: ['CANCELLED', 'NO_SHOW'],
+                },
+            },
+        },
+    });
+
+    if (existingCount >= slotCapacity) {
+        throw new SlotConflictError(
+            `The ${params.departureTime} slot for ${params.itemTitle} on this date is already fully reserved. Please select another time or date.`
+        );
+    }
+}
+
 // ============================================================================
 // 3. CORE TRANSACTION EXECUTOR (Used Directly or After OTP Verification)
 // ============================================================================
@@ -331,93 +425,118 @@ export async function executeExperienceBookingTransaction(
 
         const newBalanceDue = Math.max(0, newGrandTotal - activeStay.depositPaid);
 
-        await prisma.$transaction(async function (tx) {
-            const createdLineItem = await tx.bookingLineItem.create({
-                data: {
-                    bookingId: activeStay.id,
-                    experienceId: experienceRecord ? experienceRecord.id : null,
-                    itemType,
-                    title: itemTitle,
-                    description: `Scheduled: ${payload.departureSlotDisplay}. Lead: ${payload.leadPatronName}. Party: ${payload.guestsCount}. ${itemDescription}`,
-                    quantity: payload.guestsCount,
-                    unitPrice: baseUnitPrice,
-                    totalPrice: baseTariff,
-                    currency: itemCurrency,
-                    scheduledDate: scheduledExecutionDate,
-                    scheduledTime: scheduledExecutionTime,
-                    durationMinutes,
-                },
-            });
+        const availabilityParams = {
+            isDining,
+            experienceId: experienceRecord?.id ?? null,
+            itemTitle,
+            operatingDays: isDining ? diningRecord?.operatingDays : experienceRecord?.operatingDays,
+            dailySlots: isDining ? diningRecord?.dailySlots : experienceRecord?.dailySlots,
+            scheduledDate: scheduledExecutionDate,
+            scheduledTime: scheduledExecutionTime,
+            departureSlotId: payload.departureSlotId,
+            departureTime: payload.departureTime,
+        };
 
-            for (const prov of payload.selectedProvisions) {
-                await tx.bookingLineItem.create({
+        try{
+            await prisma.$transaction(async function (tx) {
+                await assertSlotAvailable(tx, availabilityParams);
+
+                const createdLineItem = await tx.bookingLineItem.create({
                     data: {
                         bookingId: activeStay.id,
                         experienceId: experienceRecord ? experienceRecord.id : null,
-                        itemType: 'PROVISION_ADDON',
-                        title: prov.title,
-                        description: `Curated provision for ${itemTitle}`,
-                        quantity: 1,
-                        unitPrice: Number(prov.price),
-                        totalPrice: Number(prov.price),
+                        itemType,
+                        title: itemTitle,
+                        description: `Scheduled: ${payload.departureSlotDisplay}. Lead: ${payload.leadPatronName}. Party: ${payload.guestsCount}. ${itemDescription}`,
+                        quantity: payload.guestsCount,
+                        unitPrice: baseUnitPrice,
+                        totalPrice: baseTariff,
                         currency: itemCurrency,
                         scheduledDate: scheduledExecutionDate,
+                        scheduledTime: scheduledExecutionTime,
+                        durationMinutes,
                     },
                 });
-            }
 
-            await tx.booking.update({
-                where: { id: activeStay.id },
-                data: {
-                    experiencesTotal: newExperiencesTotal,
-                    sovereignDiscountTotal: newCourtesyDiscountAmount,
-                    taxesAndServiceTotal: newTaxesAndServiceTotal,
-                    grandTotal: newGrandTotal,
-                    balanceDueAtCheckIn: newBalanceDue,
-                },
-            });
+                for (const prov of payload.selectedProvisions) {
+                    await tx.bookingLineItem.create({
+                        data: {
+                            bookingId: activeStay.id,
+                            experienceId: experienceRecord ? experienceRecord.id : null,
+                            itemType: 'PROVISION_ADDON',
+                            title: prov.title,
+                            description: `Curated provision for ${itemTitle}`,
+                            quantity: 1,
+                            unitPrice: Number(prov.price),
+                            totalPrice: Number(prov.price),
+                            currency: itemCurrency,
+                            scheduledDate: scheduledExecutionDate,
+                        },
+                    });
+                }
 
-            if (activeStay.folio) {
-                const existingPayments = Array.isArray(activeStay.folio.payments)
-                    ? (activeStay.folio.payments as Array<Record<string, unknown>>)
-                    : [];
-
-                const syncedPayments = existingPayments.map(function (entry) {
-                    if (
-                        entry.status === 'AUTHORIZED' &&
-                        activeStay.folio?.status !== 'SETTLED'
-                    ) {
-                        return {
-                            ...entry,
-                            amount: newGrandTotal,
-                        };
-                    }
-                    return entry;
-                });
-
-                const updatedPayments = [
-                    ...syncedPayments,
-                    {
-                        lineItemId: createdLineItem.id,
-                        type: isDining ? 'DINING_FOLIO_INSCRIPTION' : 'ROOM_FOLIO_INSCRIPTION',
-                        reference: `${referencePrefix}-${Date.now()}`,
-                        amount: netTariffTotal,
-                        currency: itemCurrency,
-                        description: `Inscribed: ${itemTitle}`,
-                        timestamp: new Date().toISOString(),
-                        status: 'INSCRIBED_PENDING_SETTLEMENT',
-                    },
-                ];
-
-                await tx.paymentFolio.update({
-                    where: { id: activeStay.folio.id },
+                await tx.booking.update({
+                    where: { id: activeStay.id },
                     data: {
-                        payments: updatedPayments as unknown as object[],
-                        updatedAt: new Date(),
+                        experiencesTotal: newExperiencesTotal,
+                        sovereignDiscountTotal: newCourtesyDiscountAmount,
+                        taxesAndServiceTotal: newTaxesAndServiceTotal,
+                        grandTotal: newGrandTotal,
+                        balanceDueAtCheckIn: newBalanceDue,
                     },
                 });
+
+                if (activeStay.folio) {
+                    const existingPayments = Array.isArray(activeStay.folio.payments)
+                        ? (activeStay.folio.payments as Array<Record<string, unknown>>)
+                        : [];
+
+                    const syncedPayments = existingPayments.map(function (entry) {
+                        if (
+                            entry.status === 'AUTHORIZED' &&
+                            activeStay.folio?.status !== 'SETTLED'
+                        ) {
+                            return {
+                                ...entry,
+                                amount: newGrandTotal,
+                            };
+                        }
+                        return entry;
+                    });
+
+                    const updatedPayments = [
+                        ...syncedPayments,
+                        {
+                            lineItemId: createdLineItem.id,
+                            type: isDining ? 'DINING_FOLIO_INSCRIPTION' : 'ROOM_FOLIO_INSCRIPTION',
+                            reference: `${referencePrefix}-${Date.now()}`,
+                            amount: netTariffTotal,
+                            currency: itemCurrency,
+                            description: `Inscribed: ${itemTitle}`,
+                            timestamp: new Date().toISOString(),
+                            status: 'INSCRIBED_PENDING_SETTLEMENT',
+                        },
+                    ];
+
+                    await tx.paymentFolio.update({
+                        where: { id: activeStay.folio.id },
+                        data: {
+                            payments: updatedPayments as unknown as object[],
+                            updatedAt: new Date(),
+                        },
+                    });
+                }
+            });
+        } catch (err) {
+            if (err instanceof SlotConflictError) {
+                return {
+                    success: false,
+                    message: err.message,
+                    errorField: 'departureSlotId',
+                };
             }
-        });
+            throw err;
+        }
 
         revalidatePath('/profile');
         revalidatePath('/experiences');
@@ -451,102 +570,128 @@ export async function executeExperienceBookingTransaction(
         };
     }
 
-    const standaloneBooking = await prisma.$transaction(async function (tx) {
-        const checkDate = scheduledExecutionDate;
+    const availabilityParams = {
+        isDining,
+        experienceId: experienceRecord?.id ?? null,
+        itemTitle,
+        operatingDays: isDining ? diningRecord?.operatingDays : experienceRecord?.operatingDays,
+        dailySlots: isDining ? diningRecord?.dailySlots : experienceRecord?.dailySlots,
+        scheduledDate: scheduledExecutionDate,
+        scheduledTime: scheduledExecutionTime,
+        departureSlotId: payload.departureSlotId,
+        departureTime: payload.departureTime,
+    };
 
-        const newBooking = await tx.booking.create({
-            data: {
-                bookingReference: bookingRef,
-                bookingType: itemType as BookingType,
-                userId: resolvedUserId,
-                sanctuaryId: sanctuaryId!,
-                accommodationId: defaultAccommodation.id,
-                checkInDate: checkDate,
-                checkOutDate: checkDate,
-                numberOfNights: 0,
-                adultsCount: payload.guestsCount,
-                childrenCount: 0,
-                status: 'CONFIRMED',
-                currency: itemCurrency,
-                roomNightlyTotal: 0.0,
-                experiencesTotal: netTariffTotal,
-                taxesAndServiceTotal: 0.0,
-                cityTaxTotal: 0.0,
-                grandTotal: netTariffTotal,
-                depositPaid: netTariffTotal,
-                balanceDueAtCheckIn: 0.0,
-                guestTitle: 'Patron',
-                guestFirstName: firstName,
-                guestLastName: lastName,
-                guestEmail: patronEmail,
-                guestPhone: phoneValidation.e164Formatted || payload.directPhoneNumber,
-                guestCountryIso: payload.directPhoneIso || 'IT',
-                dietaryAndCellarNuances:
-                    payload.gastronomicDirectives || payload.tableSeatingPreference || null,
-                sovereignDiscountTotal: courtesyDiscountTotal,
-                qrCodeData: `AURELIA://${referencePrefix}/${bookingRef}/${firstName}-${lastName}`.toUpperCase(),
-            },
-        });
+    let standaloneBooking;
+    try {
+        standaloneBooking = await prisma.$transaction(async function (tx) {
+            await assertSlotAvailable(tx, availabilityParams);
 
-        await tx.bookingLineItem.create({
-            data: {
-                bookingId: newBooking.id,
-                experienceId: experienceRecord ? experienceRecord.id : null,
-                itemType,
-                title: itemTitle,
-                description: `Scheduled slot: ${payload.departureSlotDisplay}. Lead: ${payload.leadPatronName}. Party: ${payload.guestsCount}. ${itemDescription}`,
-                quantity: payload.guestsCount,
-                unitPrice: baseUnitPrice,
-                totalPrice: netTariffTotal,
-                currency: itemCurrency,
-                scheduledDate: checkDate,
-                scheduledTime: scheduledExecutionTime,
-                durationMinutes,
-            },
-        });
+            const checkDate = scheduledExecutionDate;
 
-        for (const prov of payload.selectedProvisions) {
+            const newBooking = await tx.booking.create({
+                data: {
+                    bookingReference: bookingRef,
+                    bookingType: itemType as BookingType,
+                    userId: resolvedUserId,
+                    sanctuaryId: sanctuaryId!,
+                    accommodationId: defaultAccommodation.id,
+                    checkInDate: checkDate,
+                    checkOutDate: checkDate,
+                    numberOfNights: 0,
+                    adultsCount: payload.guestsCount,
+                    childrenCount: 0,
+                    status: 'CONFIRMED',
+                    currency: itemCurrency,
+                    roomNightlyTotal: 0.0,
+                    experiencesTotal: grossSubtotal,
+                    taxesAndServiceTotal: 0.0,
+                    cityTaxTotal: 0.0,
+                    grandTotal: grossSubtotal,
+                    depositPaid: grossSubtotal,
+                    balanceDueAtCheckIn: 0.0,
+                    guestTitle: 'Patron',
+                    guestFirstName: firstName,
+                    guestLastName: lastName,
+                    guestEmail: patronEmail,
+                    guestPhone: phoneValidation.e164Formatted || payload.directPhoneNumber,
+                    guestCountryIso: payload.directPhoneIso || 'IT',
+                    dietaryAndCellarNuances:
+                        payload.gastronomicDirectives || payload.tableSeatingPreference || null,
+                    sovereignDiscountTotal: 0,
+                    qrCodeData: `AURELIA://${referencePrefix}/${bookingRef}/${firstName}-${lastName}`.toUpperCase(),
+                },
+            });
+        
             await tx.bookingLineItem.create({
                 data: {
                     bookingId: newBooking.id,
                     experienceId: experienceRecord ? experienceRecord.id : null,
-                    itemType: 'PROVISION_ADDON',
-                    title: prov.title,
-                    description: `Curated provision for ${itemTitle}`,
-                    quantity: 1,
-                    unitPrice: Number(prov.price),
-                    totalPrice: Number(prov.price),
+                    itemType,
+                    title: itemTitle,
+                    description: `Scheduled slot: ${payload.departureSlotDisplay}. Lead: ${payload.leadPatronName}. Party: ${payload.guestsCount}. ${itemDescription}`,
+                    quantity: payload.guestsCount,
+                    unitPrice: baseUnitPrice,
+                    totalPrice: netTariffTotal,
                     currency: itemCurrency,
                     scheduledDate: checkDate,
+                    scheduledTime: scheduledExecutionTime,
+                    durationMinutes,
                 },
             });
-        }
-
-        await tx.paymentFolio.create({
-            data: {
-                bookingId: newBooking.id,
-                status: 'SETTLED',
-                currency: itemCurrency,
-                paymentMethodType: 'CARD_GUARANTEE',
-                cardBrand: 'VISA_DIPLOMATIC',
-                cardLast4: '8829',
-                gatewayReferenceId: `GTW-${bookingRef}`,
-                payments: [
-                    {
-                        type: 'STANDALONE_GUARANTEE_SETTLED',
-                        reference: `SETTLE-${bookingRef}`,
-                        amount: netTariffTotal,
+        
+            for (const prov of payload.selectedProvisions) {
+                await tx.bookingLineItem.create({
+                    data: {
+                        bookingId: newBooking.id,
+                        experienceId: experienceRecord ? experienceRecord.id : null,
+                        itemType: 'PROVISION_ADDON',
+                        title: prov.title,
+                        description: `Curated provision for ${itemTitle}`,
+                        quantity: 1,
+                        unitPrice: Number(prov.price),
+                        totalPrice: Number(prov.price),
                         currency: itemCurrency,
-                        timestamp: new Date().toISOString(),
-                        cardLast4: '8829',
-                        status: 'SETTLED',
+                        scheduledDate: checkDate,
                     },
-                ],
-            },
+                });
+            }
+        
+            await tx.paymentFolio.create({
+                data: {
+                    bookingId: newBooking.id,
+                    status: 'SETTLED',
+                    currency: itemCurrency,
+                    paymentMethodType: 'CARD_GUARANTEE',
+                    cardBrand: 'VISA_DIPLOMATIC',
+                    cardLast4: '8829',
+                    gatewayReferenceId: `GTW-${bookingRef}`,
+                    payments: [
+                        {
+                            type: 'STANDALONE_GUARANTEE_SETTLED',
+                            reference: `SETTLE-${bookingRef}`,
+                            amount: netTariffTotal,
+                            currency: itemCurrency,
+                            timestamp: new Date().toISOString(),
+                            cardLast4: '8829',
+                            status: 'SETTLED',
+                        },
+                    ],
+                },
+            });
+        
+            return newBooking;
         });
-
-        return newBooking;
-    });
+    } catch (err) {
+        if (err instanceof SlotConflictError) {
+            return {
+                success: false,
+                message: err.message,
+                errorField: 'departureSlotId',
+            };
+        }
+        throw err;
+    }
 
     revalidatePath('/profile');
     revalidatePath('/experiences');
