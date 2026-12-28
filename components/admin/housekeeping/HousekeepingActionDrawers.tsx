@@ -166,6 +166,10 @@ export function InspectionSheetDrawer({
     suite,
     onClose,
 }: InspectionSheetDrawerProps) {
+    const isAlreadyInspected =
+        suite?.status === 'CLEAN_INSPECTED' ||
+        suite?.status === 'INSPECTED_READY';
+
     const [status, setStatus] = useState<HousekeepingStatus>(
         (suite?.status as HousekeepingStatus) || 'CLEAN_INSPECTED'
     );
@@ -176,11 +180,11 @@ export function InspectionSheetDrawer({
         suite?.maintenanceReason || ''
     );
     const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({
-        linens: suite?.status === 'CLEAN_INSPECTED',
-        olfactory: suite?.status === 'CLEAN_INSPECTED',
-        climate: suite?.status === 'CLEAN_INSPECTED',
-        travertine: suite?.status === 'CLEAN_INSPECTED',
-        folio: suite?.status === 'CLEAN_INSPECTED',
+        linens: isAlreadyInspected,
+        olfactory: isAlreadyInspected,
+        climate: isAlreadyInspected,
+        travertine: isAlreadyInspected,
+        folio: isAlreadyInspected,
     });
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const [isPending, startTransition] = useTransition();
@@ -204,7 +208,8 @@ export function InspectionSheetDrawer({
                 status,
                 maintenanceFlag,
                 maintenanceReason: maintenanceFlag ? maintenanceReason : null,
-                markInspectedNow: status === 'CLEAN_INSPECTED',
+                markInspectedNow:
+                    status === 'CLEAN_INSPECTED'
             });
 
             if (!res.success) {
@@ -310,8 +315,17 @@ export function InspectionSheetDrawer({
                                 <option value="CLEANING_IN_PROGRESS">
                                     Cleaning in Progress
                                 </option>
+                                <option value="CLEAN_UNINSPECTED">
+                                    Clean &amp; Uninspected (Awaiting Sign-Off)
+                                </option>
                                 <option value="CLEAN_INSPECTED">
-                                    Clean &amp; Inspected (Ready)
+                                    Clean &amp; Inspected
+                                </option>
+                                <option value="INSPECTED_READY">
+                                    Inspected &amp; Ready for Arrival
+                                </option>
+                                <option value="DO_NOT_DISTURB">
+                                    Do Not Disturb (Occupied / Privacy)
                                 </option>
                                 <option value="OUT_OF_ORDER">
                                     Out of Order (Engineering)

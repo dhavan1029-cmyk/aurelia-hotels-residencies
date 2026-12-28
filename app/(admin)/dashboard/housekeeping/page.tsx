@@ -1,24 +1,21 @@
 import React from 'react';
 import { prisma } from '@/lib/config/prisma';
+import { redirect } from 'next/navigation';
+import { getAuthenticatedUser } from '@/lib/hotel/actions/auth';
+import { HousekeepingKpiMetrics } from '@/components/admin/housekeeping/HousekeepingMastheadAndKpis';
 import {
-    HousekeepingMastheadAndKpis,
-    HousekeepingKpiMetrics,
-} from '@/components/admin/housekeeping/HousekeepingMastheadAndKpis';
-import {
-    HousekeepingFilterBar,
     HousekeepingMode,
     FloorTierOption,
     StaffFilterOption,
+    SanctuaryFilterOption,
 } from '@/components/admin/housekeeping/HousekeepingFilterBar';
 import {
     HousekeepingSuiteCardData,
     MatrixColumnKey,
 } from '@/components/admin/housekeeping/HousekeepingSuiteCard';
-import { HousekeepingMatrixCoordinator } from '@/components/admin/housekeeping/HousekeepingMatrixCoordinator';
-import { HousekeepingPhilosophyStrip } from '@/components/admin/housekeeping/HousekeepingPhilosophyStrip';
+import { HousekeepingPage } from '@/pages/admin/HousekeepingPage';
 
-
-interface HousekeepingPageProps {
+interface HousekeepingRouteProps {
     searchParams: Promise<{
         sanctuary?: string;
         floor?: string;
@@ -31,22 +28,34 @@ function resolveColumnKey(
     status: string,
     maintenanceFlag: boolean
 ): MatrixColumnKey {
-    if (maintenanceFlag || status === 'OUT_OF_ORDER') {
+    if (
+        maintenanceFlag ||
+        status === 'OUT_OF_ORDER' ||
+        status === 'DO_NOT_DISTURB'
+    ) {
         return 'SPECIAL_PROTOCOLS';
     }
     if (status === 'CLEAN_INSPECTED') {
         return 'INSPECTED_READY';
     }
-    if (status === 'CLEANING_IN_PROGRESS') {
+    if (
+        status === 'SERVICE_IN_PROGRESS' ||
+        status === 'CLEAN_UNINSPECTED'
+    ) {
         return 'CLEANING_IN_PROGRESS';
     }
     return 'AWAITING_DEPARTURE';
 }
 
-function resolveProgressPercent(status: string, maintenanceFlag: boolean): number {
+function resolveProgressPercent(
+    status: string,
+    maintenanceFlag: boolean
+): number {
     if (maintenanceFlag || status === 'OUT_OF_ORDER') return 0;
     if (status === 'CLEAN_INSPECTED') return 100;
-    if (status === 'CLEANING_IN_PROGRESS') return 60;
+    if (status === 'CLEAN_UNINSPECTED') return 85;
+    if (status === 'SERVICE_IN_PROGRESS') return 50;
+    if (status === 'TOUCH_UP_REQUIRED') return 25;
     return 15;
 }
 
@@ -58,24 +67,28 @@ function formatTimeShort(date: Date | null | undefined): string | null {
     }).format(date);
 }
 
-export default async function HousekeepingPage({
+export default async function HousekeepingRoute({
     searchParams,
-}: HousekeepingPageProps) {
+}: HousekeepingRouteProps) {
     const resolvedParams = await searchParams;
+    const activeSanctuarySlug = resolvedParams.sanctuary || 'ALL';
     const activeFloor = resolvedParams.floor || 'ALL';
     const activeStaffId = resolvedParams.staff || 'ALL';
     const activeMode: HousekeepingMode =
         resolvedParams.mode === 'turndown' ? 'turndown' : 'turnaround';
 
-    // 1. Resolve Active Sanctuary
-    const sanctuary = await prisma.sanctuary.findFirst({
-        where: resolvedParams.sanctuary
-            ? { slug: resolvedParams.sanctuary || 'positano' }
-            : undefined,
+    // 1. Fetch all sanctuaries for the selector & resolve active sanctuary
+    const allSanctuaries = await prisma.sanctuary.findMany({
+        select: {
+            id: true,
+            slug: true,
+            name: true,
+            code: true,
+        },
         orderBy: { createdAt: 'asc' },
     });
 
-    if (!sanctuary) {
+    if (allSanctuaries.length === 0) {
         return (
             <main className="p-8">
                 <div className="bg-[#fcf9f4] border border-[#e8e4dc] p-8 text-center">
@@ -89,6 +102,65 @@ export default async function HousekeepingPage({
             </main>
         );
     }
+
+    const user = await getAuthenticatedUser();
+    if (!user || (user.role !== 'STAFF' && user.role !== 'SUPER_ADMIN')) {
+        redirect('/login?redirect=/dashboard/housekeeping');
+    }
+
+    const isSuperAdmin = user.role === 'SUPER_ADMIN';
+
+    // If STAFF, lock to their assigned StaffMember sanctuary
+    let staffSanctuaryId: string | null = null;
+    if (!isSuperAdmin && user.email) {
+        const staffRecord = await prisma.staffMember.findFirst({
+            where: {
+                email: user.email,
+                isActive: true,
+            },
+            select: { sanctuaryId: true },
+        });
+
+        if (!staffRecord) {
+            return (
+                <main className="p-8">
+                    <div className="bg-[#fcf9f4] border border-[#e8e4dc] p-8 text-center">
+                        <h1 className="font-serif text-2xl text-[#1f1e1d]">
+                            No Sanctuary Assigned
+                        </h1>
+                        <p className="text-xs text-[#55524b] mt-2">
+                            Your staff profile is not linked to an active sanctuary. Please contact Operations.
+                        </p>
+                    </div>
+                </main>
+            );
+        }
+
+        staffSanctuaryId = staffRecord.sanctuaryId;
+    }
+
+    // Resolve activeSanctuary: locked for STAFF, query-driven for SUPER_ADMIN
+    const activeSanctuary = !isSuperAdmin
+        ? allSanctuaries.find((s) => s.id === staffSanctuaryId) || null
+        : activeSanctuarySlug !== 'ALL'
+          ? allSanctuaries.find((s) => s.slug === activeSanctuarySlug) || null
+          : null;
+
+    // Only expose sanctuary switcher options to SUPER_ADMIN
+    const sanctuaryOptions: SanctuaryFilterOption[] = isSuperAdmin
+        ? allSanctuaries.map((s) => ({
+              slug: s.slug,
+              name: s.name,
+              code: s.code,
+          }))
+        : [];
+
+    const displaySanctuaryName = activeSanctuary
+        ? activeSanctuary.name
+        : 'All Sanctuaries';
+    const displaySanctuaryCode = activeSanctuary
+        ? activeSanctuary.code
+        : 'GLOBAL';
 
     const now = new Date();
     const startOfToday = new Date(
@@ -108,10 +180,12 @@ export default async function HousekeepingPage({
         59
     );
 
-    // 2. Fetch RoomUnits & StaffMembers in parallel
+    // 2. Fetch RoomUnits & StaffMembers
     const [roomUnits, staffMembers] = await Promise.all([
         prisma.roomUnit.findMany({
-            where: { sanctuaryId: sanctuary.id },
+            where: activeSanctuary
+                ? { sanctuaryId: activeSanctuary.id }
+                : undefined,
             include: {
                 accommodationCategory: {
                     select: {
@@ -160,7 +234,7 @@ export default async function HousekeepingPage({
         }),
         prisma.staffMember.findMany({
             where: {
-                sanctuaryId: sanctuary.id,
+                ...(activeSanctuary ? { sanctuaryId: activeSanctuary.id } : {}),
                 isActive: true,
             },
             select: {
@@ -172,19 +246,21 @@ export default async function HousekeepingPage({
         }),
     ]);
 
-
-
     // 3. Map RoomUnits to HousekeepingSuiteCardData
     const allMappedSuites: HousekeepingSuiteCardData[] = roomUnits.map(
         function (unit) {
             const departingBooking = unit.bookings.find(function (b) {
                 return (
-                    b.checkOutDate >= startOfToday && b.checkOutDate <= endOfToday
+                    b.checkOutDate >= startOfToday &&
+                    b.checkOutDate <= endOfToday
                 );
             });
 
             const arrivingBooking = unit.bookings.find(function (b) {
-                return b.checkInDate >= startOfToday && b.checkInDate <= endOfToday;
+                return (
+                    b.checkInDate >= startOfToday &&
+                    b.checkInDate <= endOfToday
+                );
             });
 
             let priorityLabel: HousekeepingSuiteCardData['priorityLabel'] =
@@ -235,7 +311,7 @@ export default async function HousekeepingPage({
         }
     );
 
-    // 4. Compute KPI Metrics across all suites in the sanctuary
+    // 4. Compute KPI Metrics across all suites in view
     const totalRoomsCount = allMappedSuites.length;
     const readyForCheckInCount = allMappedSuites.filter(function (s) {
         return s.columnKey === 'INSPECTED_READY';
@@ -265,7 +341,10 @@ export default async function HousekeepingPage({
     // 5. Build Floor Tier Options
     const floorCountMap = new Map<string, number>();
     allMappedSuites.forEach(function (s) {
-        floorCountMap.set(s.floorLevel, (floorCountMap.get(s.floorLevel) || 0) + 1);
+        floorCountMap.set(
+            s.floorLevel,
+            (floorCountMap.get(s.floorLevel) || 0) + 1
+        );
     });
 
     const floorOptions: FloorTierOption[] = Array.from(
@@ -286,8 +365,18 @@ export default async function HousekeepingPage({
         };
     });
 
-    // 6. Apply URL Filters
+    // 6. Apply URL Filters (including Turnaround vs. Turndown mode)
     const filteredSuites = allMappedSuites.filter(function (suite) {
+        if (activeMode === 'turndown' && !suite.isOccupied) {
+            return false;
+        }
+        if (
+            activeMode === 'turnaround' &&
+            suite.isOccupied &&
+            !suite.departingGuestName
+        ) {
+            return false;
+        }
         if (activeFloor !== 'ALL' && suite.floorLevel !== activeFloor) {
             return false;
         }
@@ -311,28 +400,21 @@ export default async function HousekeepingPage({
     }).format(now);
 
     return (
-        <main className="p-6 lg:p-8 space-y-6 max-w-[1600px] mx-auto w-full">
-            <HousekeepingMastheadAndKpis
-                sanctuaryName={sanctuary.name}
-                sanctuaryCode={sanctuary.code}
-                lastSyncedDisplay={lastSyncedDisplay}
-                metrics={kpiMetrics}
-            />
-
-            <HousekeepingFilterBar
-                floorOptions={floorOptions}
-                staffOptions={staffOptions}
-                activeFloor={activeFloor}
-                activeStaffId={activeStaffId}
-                activeMode={activeMode}
-            />
-
-            <HousekeepingMatrixCoordinator
-                suites={allMappedSuites}
-                staffOptions={staffOptions}
-            />
-
-            <HousekeepingPhilosophyStrip sanctuaryName={sanctuary.name} />
-        </main>
+        <HousekeepingPage
+            sanctuaryName={displaySanctuaryName}
+            sanctuaryCode={displaySanctuaryCode}
+            lastSyncedDisplay={lastSyncedDisplay}
+            kpiMetrics={kpiMetrics}
+            sanctuaryOptions={sanctuaryOptions}
+            activeSanctuarySlug={activeSanctuarySlug}
+            floorOptions={floorOptions}
+            staffOptions={staffOptions}
+            activeFloor={activeFloor}
+            activeStaffId={activeStaffId}
+            activeMode={activeMode}
+            suites={filteredSuites}
+            canAssignStaff={isSuperAdmin}
+        />
     );
 }
+

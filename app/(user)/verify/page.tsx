@@ -1,5 +1,5 @@
 import { Metadata } from 'next';
-import VerifyPage from '@/components/pages/hotel/VerifyPage';
+import VerifyPage from '@/pages/hotel/VerifyPage';
 
 export const metadata: Metadata = {
     title: 'Sovereign Verification & Passkey Challenge | Aurelia Hotels & Residences',

@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/config/prisma';
 import { HousekeepingStatus } from '@/app/generated/prisma/client';
+import { getAuthenticatedUser } from '@/lib/hotel/actions/auth';
 
 export interface HousekeepingActionResult {
     success: boolean;
@@ -11,20 +12,36 @@ export interface HousekeepingActionResult {
 
 export async function assignHousekeepingStaffAction(
     roomUnitId: string,
-    staffMemberId: string | null
+    staffId: string | null
 ): Promise<HousekeepingActionResult> {
     try {
+        const user = await getAuthenticatedUser();
+        if (!user) {
+            return {
+                success: false,
+                message: 'Authentication required.',
+            };
+        }
+
+        if (user.role !== 'SUPER_ADMIN') {
+            return {
+                success: false,
+                message:
+                    'Only Operations Directors (SUPER_ADMIN) can assign or reassign housekeeping staff.',
+            };
+        }
+
         if (!roomUnitId) {
             return {
                 success: false,
-                message: 'Room unit identifier is required.',
+                message: 'Suite identifier is required.',
             };
         }
 
         await prisma.roomUnit.update({
             where: { id: roomUnitId },
             data: {
-                assignedStaffId: staffMemberId || null,
+                assignedStaffId: staffId || null,
             },
         });
 
@@ -32,9 +49,9 @@ export async function assignHousekeepingStaffAction(
 
         return {
             success: true,
-            message: staffMemberId
-                ? 'Majordomo / housekeeping staff assigned.'
-                : 'Staff assignment cleared.',
+            message: staffId
+                ? 'Staff member assigned to suite.'
+                : 'Suite unassigned.',
         };
     } catch (error) {
         console.error('assignHousekeepingStaffAction error:', error);
@@ -51,17 +68,78 @@ export interface UpdateRoomInspectionPayload {
     maintenanceFlag: boolean;
     maintenanceReason: string | null;
     markInspectedNow: boolean;
+    mode?: 'turnaround' | 'turndown';
 }
 
 export async function updateRoomInspectionAction(
     payload: UpdateRoomInspectionPayload
 ): Promise<HousekeepingActionResult> {
     try {
+        const user = await getAuthenticatedUser();
+        if (!user || (user.role !== 'STAFF' && user.role !== 'SUPER_ADMIN')) {
+            return {
+                success: false,
+                message: 'Unauthorized: Operations access required.',
+            };
+        }
+
         if (!payload.roomUnitId) {
             return {
                 success: false,
                 message: 'Room unit identifier is required.',
             };
+        }
+
+        const activeMode = payload.mode === 'turndown' ? 'turndown' : 'turnaround';
+
+        // Enforce suite assignment & inspection transition rules for STAFF
+        if (user.role === 'STAFF') {
+            const roomUnit = await prisma.roomUnit.findUnique({
+                where: { id: payload.roomUnitId },
+                select: {
+                    status: true,
+                    assignedStaffId: true,
+                    assignedStaff: {
+                        select: {
+                            email: true,
+                        },
+                    },
+                },
+            });
+
+            if (!roomUnit) {
+                return {
+                    success: false,
+                    message: 'Room unit not found.',
+                };
+            }
+
+            const assignedEmail = roomUnit.assignedStaff?.email?.toLowerCase();
+            const userEmail = user.email?.toLowerCase();
+
+            if (
+                !roomUnit.assignedStaffId ||
+                !assignedEmail ||
+                assignedEmail !== userEmail
+            ) {
+                return {
+                    success: false,
+                    message:
+                        'Unauthorized: You can only update the status of suites assigned to you.',
+                };
+            }
+
+            if (
+                activeMode === 'turnaround' &&
+                payload.status === 'CLEAN_INSPECTED' &&
+                roomUnit.status !== 'CLEAN_UNINSPECTED'
+            ) {
+                return {
+                    success: false,
+                    message:
+                        'Suite must be marked Clean & Uninspected before it can be sealed as Clean & Inspected.',
+                };
+            }
         }
 
         await prisma.roomUnit.update({
@@ -70,9 +148,15 @@ export async function updateRoomInspectionAction(
                 status: payload.status,
                 maintenanceFlag: payload.maintenanceFlag,
                 maintenanceReason: payload.maintenanceFlag
-                    ? payload.maintenanceReason?.trim() || 'Engineering inspection required.'
+                    ? payload.maintenanceReason?.trim() ||
+                      'Engineering inspection required.'
                     : null,
-                lastInspectedAt: payload.markInspectedNow ? new Date() : undefined,
+                lastInspectedAt:
+                    payload.markInspectedNow ||
+                    payload.status === 'CLEAN_INSPECTED'
+                        ? new Date()
+                        : undefined,
+                assignedStaffId: null,
             },
         });
 
@@ -80,7 +164,10 @@ export async function updateRoomInspectionAction(
 
         return {
             success: true,
-            message: 'Suite inspection & readiness status updated.',
+            message:
+                activeMode === 'turndown'
+                    ? 'Evening turndown service updated.'
+                    : 'Suite inspection & readiness status updated.',
         };
     } catch (error) {
         console.error('updateRoomInspectionAction error:', error);
@@ -93,9 +180,18 @@ export async function updateRoomInspectionAction(
 
 export async function flagRushProtocolAction(
     roomUnitId: string,
-    reason?: string
+    reason?: string,
+    mode: 'turnaround' | 'turndown' = 'turnaround'
 ): Promise<HousekeepingActionResult> {
     try {
+        const user = await getAuthenticatedUser();
+        if (!user || (user.role !== 'STAFF' && user.role !== 'SUPER_ADMIN')) {
+            return {
+                success: false,
+                message: 'Unauthorized: Operations access required.',
+            };
+        }
+
         if (!roomUnitId) {
             return {
                 success: false,
@@ -103,12 +199,16 @@ export async function flagRushProtocolAction(
             };
         }
 
+        const defaultReason =
+            mode === 'turndown'
+                ? 'Evening turndown rush requested for in-house patron.'
+                : 'Rush arrival protocol flagged by Operations Desk.';
+
         await prisma.roomUnit.update({
             where: { id: roomUnitId },
             data: {
                 maintenanceFlag: true,
-                maintenanceReason:
-                    reason?.trim() || 'Rush arrival protocol flagged by Operations Desk.',
+                maintenanceReason: reason?.trim() || defaultReason,
             },
         });
 
@@ -116,7 +216,10 @@ export async function flagRushProtocolAction(
 
         return {
             success: true,
-            message: 'Rush arrival protocol flagged.',
+            message:
+                mode === 'turndown'
+                    ? 'Evening turndown rush flagged.'
+                    : 'Rush arrival protocol flagged.',
         };
     } catch (error) {
         console.error('flagRushProtocolAction error:', error);

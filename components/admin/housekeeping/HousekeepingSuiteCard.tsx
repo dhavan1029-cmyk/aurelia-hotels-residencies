@@ -35,10 +35,12 @@ export interface HousekeepingSuiteCardData {
 
 export interface HousekeepingSuiteCardProps {
     suite: HousekeepingSuiteCardData;
+    canAssignStaff?: boolean;
     onAssignStaff: (suite: HousekeepingSuiteCardData) => void;
     onLaunchInspection: (suite: HousekeepingSuiteCardData) => void;
     onTriggerRush: (suite: HousekeepingSuiteCardData) => void;
 }
+
 
 function getPriorityBadgeStyle(
     priority: HousekeepingSuiteCardData['priorityLabel']
@@ -70,6 +72,7 @@ function getPriorityBadgeStyle(
 
 export function HousekeepingSuiteCard({
     suite,
+    canAssignStaff = false,
     onAssignStaff,
     onLaunchInspection,
     onTriggerRush,
@@ -120,10 +123,9 @@ export function HousekeepingSuiteCard({
 
                 <div className="flex items-center justify-between gap-2 pt-1 text-[10.5px] font-mono text-[#6e6a63]">
                     <span>
-                        Inspected{' '}
-                        {suite.lastInspectedDisplay ||
-                            suite.departingTimeDisplay ||
-                            '11:45'}
+                        {suite.lastInspectedDisplay
+                            ? `Inspected ${suite.lastInspectedDisplay}`
+                            : 'Inspected'}
                     </span>
                     <span className="uppercase tracking-[0.08em] text-[#1f1e1d]">
                         CLEAN &amp; SEALED
@@ -307,67 +309,54 @@ export function HousekeepingSuiteCard({
                 </div>
             )}
 
-            {/* Bottom Action Footer */}
-            <div className="pt-1 border-t border-[#f0ece3] flex items-center justify-between gap-2 text-[11px] print:hidden">
-                {!suite.assignedStaffName ? (
-                    <button
-                        type="button"
-                        onClick={() => onAssignStaff(suite)}
-                        className="w-full py-2 border border-[#ded9ce] bg-[#f6f3ee] text-[11px] text-[#1f1e1d] hover:border-[#1f1e1d] transition-colors"
-                    >
-                        Assign Staff Member
-                    </button>
-                ) : isInspectionRequested ? (
+            {/* Card Footer: Staff Assignment & Actions */}
+            <div className="pt-3 border-t border-[#e8e4dc] flex items-center justify-between gap-2 text-[11px] font-mono">
+                <div className="truncate text-[#55524b]">
+                    {suite.assignedStaffName ? (
+                        <span>
+                            Staff:{' '}
+                            <span className="text-[#1f1e1d] font-medium">
+                                {suite.assignedStaffName}
+                            </span>
+                        </span>
+                    ) : (
+                        <span className="text-[#9e3f3f] uppercase tracking-[0.08em]">
+                            Unassigned
+                        </span>
+                    )}
+                </div>
+
+                <div className="flex items-center gap-3 shrink-0">
+                    {canAssignStaff &&
+                        !suite.maintenanceFlag &&
+                        suite.status !== 'CLEAN_INSPECTED' && (
+                            <button
+                                type="button"
+                                onClick={() => onTriggerRush(suite)}
+                                className="px-2 py-0.5 border border-[#9e3f3f]/40 text-[#9e3f3f] hover:bg-[#9e3f3f] hover:text-white text-[10px] uppercase tracking-[0.08em] transition-colors"
+                            >
+                                ⚡ Rush
+                            </button>
+                    )} 
+
                     <button
                         type="button"
                         onClick={() => onLaunchInspection(suite)}
-                        className="w-full flex items-center justify-between text-[#1f1e1d] hover:text-[#8e763b] transition-colors py-0.5"
+                        className="text-[#8e763b] hover:text-[#1f1e1d] transition-colors uppercase tracking-[0.08em]"
                     >
-                        <span>Launch Inspection Sheet</span>
-                        <span className="font-mono">→</span>
+                        Update Status
                     </button>
-                ) : isUrgent ? (
-                    <>
-                        <button
-                            type="button"
-                            onClick={() => onLaunchInspection(suite)}
-                            className="text-[#6e6a63] hover:text-[#1f1e1d] transition-colors"
-                        >
-                            Linen Stripped
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => onTriggerRush(suite)}
-                            className="text-[#9e3f3f] font-medium hover:underline"
-                        >
-                            Rush Protocol
-                        </button>
-                    </>
-                ) : isReady ? (
-                    <>
-                        <span className="text-[#6e6a63]">Keycard Encoded</span>
-                        <button
-                            type="button"
-                            onClick={() => onLaunchInspection(suite)}
-                            className="text-[#1f1e1d] hover:text-[#8e763b] transition-colors"
-                        >
-                            Front Desk Released
-                        </button>
-                    </>
-                ) : (
-                    <>
-                        <span className="text-[#6e6a63] truncate">
-                            Staff: {suite.assignedStaffName}
-                        </span>
+
+                    {canAssignStaff && (
                         <button
                             type="button"
                             onClick={() => onAssignStaff(suite)}
-                            className="text-[#1f1e1d] hover:text-[#8e763b] transition-colors shrink-0"
+                            className="text-[#1f1e1d] hover:text-[#8e763b] transition-colors uppercase tracking-[0.08em]"
                         >
-                            Reassign
+                            {suite.assignedStaffName ? 'Reassign' : 'Assign'}
                         </button>
-                    </>
-                )}
+                    )}
+                </div>
             </div>
         </article>
     );

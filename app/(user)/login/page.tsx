@@ -1,4 +1,4 @@
-import { AuthLoginPage } from '@/components/pages/hotel/AuthLoginPage';
+import { AuthLoginPage } from '@/pages/hotel/AuthLoginPage';
 
 export const metadata = {
     title: 'Patron Portal & Sovereign Access | Aurelia Hotels & Residences',

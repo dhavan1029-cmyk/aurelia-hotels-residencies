@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { prisma } from '@/lib/config/prisma';
 import { getAuthenticatedUser } from '@/lib/hotel/actions/auth';
-import { ExperienceConfirmationPage } from '@/components/pages/hotel/ExperienceConfirmationPage';
+import { ExperienceConfirmationPage } from '@/pages/hotel/ExperienceConfirmationPage';
 import { mapBookingToExperienceConfirmation } from '@/lib/hotel/mappers/experienceConfirmationMapper';
 
 interface ExperienceConfirmationRouteProps {

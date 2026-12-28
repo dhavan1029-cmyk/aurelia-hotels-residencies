@@ -1,6 +1,6 @@
 import { connection } from 'next/server';
 import { prisma } from '@/lib/config/prisma';
-import { ConfirmationPage } from '@/components/pages/hotel/ConfirmationPage';
+import { ConfirmationPage } from '@/pages/hotel/ConfirmationPage';
 import {
     mapBookingToConfirmationHero,
     mapBookingToSovereignVoucher,

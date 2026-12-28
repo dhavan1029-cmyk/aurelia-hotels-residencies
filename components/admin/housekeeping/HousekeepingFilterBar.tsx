@@ -5,6 +5,12 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 
 export type HousekeepingMode = 'turnaround' | 'turndown';
 
+export interface SanctuaryFilterOption {
+    slug: string;
+    name: string;
+    code: string;
+}
+
 export interface FloorTierOption {
     value: string;
     label: string;
@@ -18,6 +24,8 @@ export interface StaffFilterOption {
 }
 
 export interface HousekeepingFilterBarProps {
+    sanctuaryOptions: SanctuaryFilterOption[];
+    activeSanctuarySlug: string;
     floorOptions: FloorTierOption[];
     staffOptions: StaffFilterOption[];
     activeFloor: string;
@@ -26,6 +34,8 @@ export interface HousekeepingFilterBarProps {
 }
 
 export function HousekeepingFilterBar({
+    sanctuaryOptions,
+    activeSanctuarySlug,
     floorOptions,
     staffOptions,
     activeFloor,
@@ -46,6 +56,12 @@ export function HousekeepingFilterBar({
             params.set(key, value);
         }
 
+        // Reset floor & staff when switching sanctuaries so stale filters don't hide suites
+        if (key === 'sanctuary') {
+            params.delete('floor');
+            params.delete('staff');
+        }
+
         const queryString = params.toString();
         const targetUrl = queryString ? `${pathname}?${queryString}` : pathname;
 
@@ -61,6 +77,7 @@ export function HousekeepingFilterBar({
     }
 
     const hasActiveFilters =
+        activeSanctuarySlug !== 'ALL' ||
         activeFloor !== 'ALL' ||
         activeStaffId !== 'ALL' ||
         activeMode !== 'turnaround';
@@ -119,8 +136,34 @@ export function HousekeepingFilterBar({
                 })}
             </div>
 
-            {/* Right: Staff Filter, Service Mode Toggle & Reset */}
+            {/* Right: Sanctuary Filter, Staff Filter, Service Mode Toggle & Reset */}
             <div className="flex flex-wrap items-center gap-3">
+                {/* Sanctuary Selector */}
+                <div className="flex items-center gap-2">
+                    <label
+                        htmlFor="housekeeping-sanctuary-filter"
+                        className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#78756d]"
+                    >
+                        Sanctuary:
+                    </label>
+                    <select
+                        id="housekeeping-sanctuary-filter"
+                        value={activeSanctuarySlug}
+                        onChange={(e) => updateQueryParam('sanctuary', e.target.value)}
+                        disabled={isPending}
+                        className="bg-white border border-[#ded9ce] px-3 py-1.5 text-xs font-sans text-[#1f1e1d] focus:outline-none focus:border-[#1f1e1d] min-w-44"
+                    >
+                        <option value="ALL">All Sanctuaries</option>
+                        {sanctuaryOptions.map(function (sanctuary) {
+                            return (
+                                <option key={sanctuary.slug} value={sanctuary.slug}>
+                                    {sanctuary.name} ({sanctuary.code})
+                                </option>
+                            );
+                        })}
+                    </select>
+                </div>
+
                 {/* Staff Selector */}
                 <div className="flex items-center gap-2">
                     <label

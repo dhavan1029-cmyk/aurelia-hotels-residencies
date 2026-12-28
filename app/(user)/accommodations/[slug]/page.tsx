@@ -8,7 +8,7 @@ import {
 import {
     AccommodationDetailsPage,
     type AccommodationWithSanctuaryPayload,
-} from '@/components/pages/hotel/AccommodationDetails';
+} from '@/pages/hotel/AccommodationDetails';
 
 export interface AccommodationDetailsPageProps {
     params: Promise<{ slug: string }>;

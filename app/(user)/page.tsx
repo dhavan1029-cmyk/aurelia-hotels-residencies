@@ -1,4 +1,4 @@
-import { HomePage } from '@/components/pages/hotel/HomePage';
+import { HomePage } from '@/pages/hotel/HomePage';
 import { prisma } from '@/lib/config/prisma';
 
 // CRITICAL: Forces Next.js App Router to evaluate searchParams dynamically on every request

@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useSearchParams, usePathname, useRouter } from 'next/navigation';
 import DateRangeCalendar, { calculateNights } from '../../ui/DateRangeCalendar';
-import { SearchParamsValues } from '@/components/pages/hotel/Accommdations';
+import { SearchParamsValues } from '@/pages/hotel/Accommdations';
 // import type { SearchParamsValues } from '@/components/pages/hotel/Accommodations';
 
 export type SanctuaryCategory = 'all' | 'oceanfront' | 'villas' | 'garden';

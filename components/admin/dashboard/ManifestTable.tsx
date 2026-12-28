@@ -10,6 +10,7 @@ export interface ManifestLineItemPill {
 export interface ManifestBookingRow {
     id: string;
     bookingReference: string;
+    bookingType: 'ACCOMMODATION' | 'EXPERIENCE' | 'DINING_RESERVATION' | string;
     sanctuaryCode: string;
     guestTitle?: string | null;
     guestFirstName: string;
@@ -61,6 +62,28 @@ function getTierBadgeClasses(tier: string): string {
     return 'bg-[#f3efe6] text-[#55524b] border-[#e2dcd0]';
 }
 
+function getBookingTypeBadge(bookingType: string): {
+    label: string;
+    className: string;
+} {
+    if (bookingType === 'EXPERIENCE') {
+        return {
+            label: 'EXPERIENCE',
+            className: 'bg-[#f6f1e4] text-[#8e763b] border-[#e2d6b5]',
+        };
+    }
+    if (bookingType === 'DINING_RESERVATION') {
+        return {
+            label: 'DINING',
+            className: 'bg-[#1f1e1d] text-[#fcf9f4] border-[#1f1e1d]',
+        };
+    }
+    return {
+        label: 'SUITE STAY',
+        className: 'bg-[#f3efe6] text-[#55524b] border-[#e2dcd0]',
+    };
+}
+
 export function ManifestTable({
     rows,
     selectedBookingId,
@@ -86,10 +109,10 @@ export function ManifestTable({
                                 PATRON / GUESTS
                             </th>
                             <th className="py-3.5 px-4 text-[10px] font-mono uppercase tracking-[0.14em] text-[#78756d] font-medium">
-                                SUITE &amp; UNIT
+                                SUITE / ALLOCATION
                             </th>
                             <th className="py-3.5 px-4 text-[10px] font-mono uppercase tracking-[0.14em] text-[#78756d] font-medium">
-                                DATES
+                                DATES / SCHEDULE
                             </th>
                             <th className="py-3.5 px-4 text-[10px] font-mono uppercase tracking-[0.14em] text-[#78756d] font-medium">
                                 CURATED LINE ITEMS
@@ -119,6 +142,10 @@ export function ManifestTable({
                         ) : (
                             rows.map(function (row) {
                                 const isSelected = selectedBookingId === row.id;
+                                const isAccommodation =
+                                    row.bookingType === 'ACCOMMODATION';
+                                const typeBadge = getBookingTypeBadge(row.bookingType);
+
                                 const fullName = [
                                     row.guestTitle,
                                     row.guestFirstName,
@@ -138,6 +165,8 @@ export function ManifestTable({
                                         className={`cursor-pointer transition-colors ${
                                             isSelected
                                                 ? 'bg-[#fcf9f4] border-l-2 border-l-[#8e763b]'
+                                                : !isAccommodation
+                                                ? 'bg-[#faf8f4] hover:bg-[#f6f3ee]'
                                                 : 'hover:bg-[#faf7f1]'
                                         }`}
                                     >
@@ -146,9 +175,16 @@ export function ManifestTable({
                                             <p className="text-xs font-mono font-semibold text-[#1f1e1d]">
                                                 {row.bookingReference}
                                             </p>
-                                            <p className="text-[10px] font-mono uppercase tracking-[0.12em] text-[#78756d] mt-0.5">
-                                                {row.sanctuaryCode}
-                                            </p>
+                                            <div className="flex items-center gap-1.5 mt-1">
+                                                <span className="text-[10px] font-mono uppercase tracking-[0.12em] text-[#78756d]">
+                                                    {row.sanctuaryCode}
+                                                </span>
+                                                <span
+                                                    className={`text-[8.5px] font-mono uppercase tracking-[0.12em] px-1.5 py-0.5 border ${typeBadge.className}`}
+                                                >
+                                                    {typeBadge.label}
+                                                </span>
+                                            </div>
                                         </td>
 
                                         {/* PATRON / GUESTS */}
@@ -164,33 +200,55 @@ export function ManifestTable({
                                             </p>
                                         </td>
 
-                                        {/* SUITE & UNIT */}
+                                        {/* SUITE / ALLOCATION */}
                                         <td className="py-4 px-4 align-top">
-                                            <div className="flex flex-wrap items-center gap-1.5">
-                                                <span className="text-xs font-medium text-[#1f1e1d]">
-                                                    {row.unitCode}
-                                                </span>
-                                                <span
-                                                    className={`text-[9px] font-mono uppercase tracking-widest px-1.5 py-0.5 border ${getHousekeepingBadgeClasses(
-                                                        row.housekeepingStatus
-                                                    )}`}
-                                                >
-                                                    {row.housekeepingStatus}
-                                                </span>
-                                            </div>
-                                            <p className="text-[11px] font-sans text-[#78756d] mt-1">
-                                                {row.accommodationName}
-                                            </p>
+                                            {isAccommodation ? (
+                                                <>
+                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                        <span className="text-xs font-medium text-[#1f1e1d]">
+                                                            {row.unitCode}
+                                                        </span>
+                                                        <span
+                                                            className={`text-[9px] font-mono uppercase tracking-widest px-1.5 py-0.5 border ${getHousekeepingBadgeClasses(
+                                                                row.housekeepingStatus
+                                                            )}`}
+                                                        >
+                                                            {row.housekeepingStatus}
+                                                        </span>
+                                                    </div>
+                                                    <p className="text-[11px] font-sans text-[#78756d] mt-1">
+                                                        {row.accommodationName}
+                                                    </p>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <p className="text-xs font-medium text-[#1f1e1d]">
+                                                        {row.accommodationName}
+                                                    </p>
+                                                    <p className="text-[10px] font-mono uppercase tracking-[0.12em] text-[#8e763b] mt-1">
+                                                        {row.bookingType === 'DINING_RESERVATION'
+                                                            ? 'Table & Seating'
+                                                            : 'Curated Activity'}
+                                                    </p>
+                                                </>
+                                            )}
                                         </td>
 
-                                        {/* DATES */}
+                                        {/* DATES / SCHEDULE */}
                                         <td className="py-4 px-4 align-top whitespace-nowrap">
                                             <p className="text-xs font-medium text-[#1f1e1d]">
                                                 {row.dateRangeDisplay}
                                             </p>
                                             <p className="text-[11px] font-sans text-[#78756d] mt-1">
-                                                {row.numberOfNights}{' '}
-                                                {row.numberOfNights === 1 ? 'Night' : 'Nights'}
+                                                {isAccommodation
+                                                    ? `${row.numberOfNights} ${
+                                                          row.numberOfNights === 1
+                                                              ? 'Night'
+                                                              : 'Nights'
+                                                      }`
+                                                    : row.bookingType === 'DINING_RESERVATION'
+                                                    ? 'Dining Reservation'
+                                                    : 'Single-Day Charter'}
                                             </p>
                                         </td>
 

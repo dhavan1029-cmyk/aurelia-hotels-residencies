@@ -2,7 +2,7 @@ import React from 'react';
 import { notFound } from 'next/navigation';
 import { prisma } from '@/lib/config/prisma';
 import { getAuthenticatedUser } from '@/lib/hotel/actions/auth';
-import { ExperienceCheckoutPage } from '@/components/pages/hotel/ExperienceCheckoutPage';
+import { ExperienceCheckoutPage } from '@/pages/hotel/ExperienceCheckoutPage';
 import type { ActiveStayFolioInfo } from '@/components/hotel/experiences/checkout/ExperienceCheckoutHeader';
 import type {
     DepartureSlotOption,

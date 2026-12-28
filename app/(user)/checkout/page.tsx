@@ -4,7 +4,7 @@ import { prisma } from '@/lib/config/prisma';
 import { getAuthenticatedUser } from '@/lib/hotel/actions/auth';
 import { confirmReservationAction } from '@/lib/hotel/actions/checkout';
 import { CurrencyCode, PillowType } from '@/app/generated/prisma/enums';
-import { CheckoutPage } from '@/components/pages/hotel/CheckoutPage';
+import { CheckoutPage } from '@/pages/hotel/CheckoutPage';
 import type { CheckoutInitialPatron } from '@/components/hotel/checkout/CheckoutCoordinator';
 import type {
     CheckoutAddOnExtra,

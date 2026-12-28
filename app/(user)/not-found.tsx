@@ -1,5 +1,5 @@
 import React from 'react';
-import { NotFoundPage } from '@/components/pages/hotel/NotFoundPage';
+import { NotFoundPage } from '@/pages/hotel/NotFoundPage';
 
 export const metadata = {
     title: 'A Moment of Unintended Stillness • 404 | Aurelia Hotels & Residences',

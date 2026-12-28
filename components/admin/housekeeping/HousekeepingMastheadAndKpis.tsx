@@ -45,7 +45,7 @@ export function HousekeepingMastheadAndKpis({
                         Sanctuary Housekeeping &amp; Turnaround Matrix
                     </h1>
 
-                    <p className="text-xs text-[#55524b] max-w-2xl leading-relaxed">
+                    <p className="text-sm text-[#55524b] max-w-2xl leading-relaxed">
                         Real-time suite readiness, white-glove turnaround orchestration, and
                         engineering protocol tracking for{' '}
                         <span className="font-medium text-[#1f1e1d]">

@@ -382,7 +382,7 @@ export function mapProfileExtendedTabsData(
             } else if (bookingType === 'DINING_RESERVATION') {
                 const diningItem =
                     b.lineItems?.find(function (li) {
-                        return li.itemType === 'DINING' || li.itemType === 'DINING_RESERVATION';
+                        return li.itemType === 'DINING_RESERVATION';
                     }) || b.lineItems?.[0];
 
                 suiteTitle =
@@ -402,9 +402,7 @@ export function mapProfileExtendedTabsData(
                           .filter(function (li) {
                               return (
                                   li.itemType === 'EXPERIENCE' ||
-                                  li.itemType === 'DINING_RESERVATION' ||
-                                  li.itemType === 'DINING' ||
-                                  Boolean(li.experience)
+                                  li.itemType === 'DINING_RESERVATION' 
                               );
                           })
                           .map(function (li) {

@@ -1,7 +1,7 @@
 import type { Prisma } from '@/app/generated/prisma/client';
 import { SuiteCard } from '@/components/hotel/SuiteCard';
 import { mapAccommodationCategoriesToSuiteCards } from '@/lib/hotel/mappers/accommodationsMapper';
-import type { SearchParamsValues } from '@/components/pages/hotel/Accommdations';
+import type { SearchParamsValues } from '@/pages/hotel/Accommdations';
 
 export type AccommodationCategoryWithSanctuary = Prisma.AccommodationCategoryGetPayload<{
     include: {

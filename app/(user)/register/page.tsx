@@ -1,4 +1,4 @@
-import { RegisterPage } from '@/components/pages/hotel/RegisterPage';
+import { RegisterPage } from '@/pages/hotel/RegisterPage';
 
 export const metadata = {
     title: 'Apply for Sovereign Patronage & Folio Inscription | Aurelia Hotels & Residences',

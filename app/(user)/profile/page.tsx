@@ -1,4 +1,4 @@
-import { ProfilePage } from '@/components/pages/hotel/ProfilePage';
+import { ProfilePage } from '@/pages/hotel/ProfilePage';
 import { getAuthenticatedUser } from '@/lib/hotel/actions/auth';
 import { mapDossierHeaderData, mapProfileExtendedTabsData } from '@/lib/hotel/mappers/profileDossierMapper';
 import { mapToProfileLogisticsData } from '@/lib/hotel/mappers/profileLogisticsMapper';

@@ -3,7 +3,7 @@
 import React, { useState, useTransition } from 'react';
 import { HousekeepingMatrixBoard } from './HousekeepingMatrixBoard';
 import { HousekeepingSuiteCardData } from './HousekeepingSuiteCard';
-import { StaffFilterOption } from './HousekeepingFilterBar';
+import { HousekeepingMode, StaffFilterOption } from './HousekeepingFilterBar';
 import {
     InspectionSheetDrawer,
     StaffAssignmentModal,
@@ -13,11 +13,15 @@ import { flagRushProtocolAction } from '@/lib/admin/actions/housekeepingActions'
 export interface HousekeepingMatrixCoordinatorProps {
     suites: HousekeepingSuiteCardData[];
     staffOptions: StaffFilterOption[];
+    activeMode?: HousekeepingMode;
+    canAssignStaff?: boolean;
 }
 
 export function HousekeepingMatrixCoordinator({
     suites,
     staffOptions,
+    activeMode = 'turnaround',
+    canAssignStaff = false,
 }: HousekeepingMatrixCoordinatorProps) {
     const [assigningSuite, setAssigningSuite] =
         useState<HousekeepingSuiteCardData | null>(null);
@@ -29,10 +33,16 @@ export function HousekeepingMatrixCoordinator({
     function handleTriggerRush(suite: HousekeepingSuiteCardData) {
         setActionBanner(null);
 
+        const reason =
+            activeMode === 'turndown'
+                ? `Evening turndown rush flagged for Suite ${suite.unitCode}.`
+                : `Rush arrival protocol flagged for Suite ${suite.unitCode}.`;
+
         startTransition(async () => {
             const res = await flagRushProtocolAction(
                 suite.id,
-                `Rush arrival protocol flagged for Suite ${suite.unitCode}.`
+                reason,
+                activeMode
             );
 
             setActionBanner(res.message);
@@ -62,12 +72,13 @@ export function HousekeepingMatrixCoordinator({
 
             <HousekeepingMatrixBoard
                 suites={suites}
+                canAssignStaff={canAssignStaff}
                 onAssignStaff={(suite) => setAssigningSuite(suite)}
                 onLaunchInspection={(suite) => setInspectingSuite(suite)}
                 onTriggerRush={handleTriggerRush}
             />
 
-            {assigningSuite && (
+            {canAssignStaff && assigningSuite && (
                 <StaffAssignmentModal
                     key={`assign-${assigningSuite.id}`}
                     suite={assigningSuite}
@@ -87,4 +98,4 @@ export function HousekeepingMatrixCoordinator({
     );
 }
 
-export default HousekeepingMatrixCoordinator;
+export default HousekeepingMatrixCoordinator

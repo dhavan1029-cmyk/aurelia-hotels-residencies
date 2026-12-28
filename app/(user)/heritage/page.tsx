@@ -1,7 +1,7 @@
 import React from 'react';
 import { notFound } from 'next/navigation';
 import { prisma } from '@/lib/config/prisma';
-import { HeritagePage } from '@/components/pages/hotel/HeritagePage';
+import { HeritagePage } from '@/pages/hotel/HeritagePage';
 
 
 interface HeritageRouteProps {

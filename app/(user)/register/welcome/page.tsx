@@ -2,7 +2,7 @@ import { notFound, redirect } from 'next/navigation';
 import { prisma } from '@/lib/config/prisma';
 import { getAuthenticatedUser } from '@/lib/hotel/actions/auth';
 import mapToInscriptionWelcomeData from '@/lib/hotel/mappers/inscriptionWelcomeMapper';
-import InscriptionWelcomePage from '@/components/pages/hotel/WelcomePage';
+import InscriptionWelcomePage from '@/pages/hotel/WelcomePage';
 // import { mapToInscriptionWelcomeData } from '@/lib/mappers/inscriptionWelcomeMapper';
 // import { InscriptionWelcomePage } from '@/components/hotel/auth/welcome/InscriptionWelcomePage';
 

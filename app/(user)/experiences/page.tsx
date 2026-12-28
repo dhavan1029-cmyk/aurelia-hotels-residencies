@@ -1,7 +1,7 @@
 import React from 'react';
 import { prisma } from '@/lib/config/prisma';
 import { getSanctuaryBySlug } from '@/lib/data/sanctuariesCatalog';
-import { ExperiencesPage } from '@/components/pages/hotel/ExperiencesPage';
+import { ExperiencesPage } from '@/pages/hotel/ExperiencesPage';
 import type { ExperienceCategoryId } from '@/components/hotel/experiences/ExperiencesHeader';
 import {
     mapSanctuaryToTelemetry,
