@@ -56,25 +56,28 @@ model Booking {
 }
 
 model BookingLineItem {
-  id              String      @id @default(cuid())
+  id              String       @id @default(cuid())
   bookingId       String
   itemType        LineItemType
   title           String
   description     String?
-  quantity        Int         @default(1)
+  quantity        Int          @default(1)
   unitPrice       Float
-  currency        String      @default("EUR")
-  scheduledTime   DateTime?   @db.Timestamptz(6)
-  createdAt       DateTime    @default(now())
+  currency        String       @default("EUR")
+  scheduledTime   DateTime?    @db.Timestamptz(6)
+  createdAt       DateTime     @default(now())
   experienceId    String?
-  totalPrice      Float?      @default(0.0)
-  scheduledDate   DateTime?   @db.Timestamptz(6)
+  diningVenueId   String?
+  totalPrice      Float?       @default(0.0)
+  scheduledDate   DateTime?    @db.Timestamptz(6)
   durationMinutes Int?
-  booking         Booking     @relation(fields: [bookingId], references: [id], onDelete: Cascade)
-  experience      Experience? @relation(fields: [experienceId], references: [id])
+  booking         Booking      @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  experience      Experience?  @relation(fields: [experienceId], references: [id])
+  diningVenue     DiningVenue? @relation(fields: [diningVenueId], references: [id])
 
   @@index([bookingId])
   @@index([experienceId])
+  @@index([diningVenueId])
 }
 
 model PaymentFolio {

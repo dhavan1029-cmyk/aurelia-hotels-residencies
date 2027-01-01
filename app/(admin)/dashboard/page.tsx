@@ -1,15 +1,11 @@
 import React from 'react';
+import { redirect } from 'next/navigation';
 import { Prisma } from '@/app/generated/prisma/client';
 import { prisma } from '@/lib/config/prisma';
+import { getAuthenticatedUser } from '@/lib/hotel/actions/auth';
 import { mapSanctuariesToManualReservationOptions } from '@/lib/admin/mappers/manifestMapper';
-import { ManifestUtilityHeader } from '@/components/admin/dashboard/ManifestUtilityHeader';
-import { ManifestMastheadAndKpis } from '@/components/admin/dashboard/ManifestMastheadAndKpis';
-import {
-    ManifestFilterBar,
-    ManifestStatusFilter,
-} from '@/components/admin/dashboard/ManifestFilterBar';
-import { ManifestInteractiveCoordinator } from '@/components/admin/dashboard/ManifestInteractiveCoordinator';
-import { OperationalDispatchStrip } from '@/components/admin/dashboard/OperationalDispatchStrip';
+import { ReservationsManifestPage } from '@/pages/admin/ReservationManifestPage';
+import type { ManifestStatusFilter } from '@/components/admin/dashboard/ManifestFilterBar';
 import type { ManifestBookingRow } from '@/components/admin/dashboard/ManifestTable';
 import type { GuestFolioDrawerData } from '@/components/admin/dashboard/GuestFolioDrawer';
 
@@ -18,6 +14,7 @@ interface DashboardPageProps {
         q?: string;
         status?: string;
         category?: string;
+        sanctuary?: string;
         window?: string;
         page?: string;
     }>;
@@ -39,11 +36,62 @@ function formatDateRange(start: Date | null, end: Date | null): string {
     return `${start.toLocaleDateString('en-US', opts)} – ${end.toLocaleDateString('en-US', opts)}`;
 }
 
+function resolveMediaUrl(
+    rawPath: string | null | undefined,
+    folder: 'accommodations' | 'experiencesAndDiningVenues'
+): string {
+    
+    const trimmed = (rawPath || '/accommodations/limestone-villa.png').trim();
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+        return trimmed;
+    }
+    if (trimmed.startsWith(`/${folder}/`)) {
+        return trimmed;
+    }
+    if (trimmed.startsWith('/')) {
+        return `/${folder}${trimmed}`;
+    }
+    return `/${folder}/${trimmed}`;
+}
+
 export default async function DashboardPage({ searchParams }: DashboardPageProps) {
+    const actor = await getAuthenticatedUser();
+    if (!actor || (actor.role !== 'STAFF' && actor.role !== 'SUPER_ADMIN')) {
+        redirect('/login?redirect=/dashboard');
+    }
+
+    const isSuperAdmin = actor.role === 'SUPER_ADMIN';
+    let scopedSanctuaryId: string | null = null;
+    let activeStaffName = actor.firstName || 'Executive Admin';
+    let activeStaffRole = isSuperAdmin ? 'SUPER ADMIN' : 'STAFF';
+
+    if (!isSuperAdmin) {
+        const staffMember = await prisma.staffMember.findFirst({
+            where: {
+                email: actor.email,
+                isActive: true,
+            },
+            select: {
+                sanctuaryId: true,
+                name: true,
+                role: true,
+            },
+        });
+
+        if (!staffMember) {
+            redirect('/login?redirect=/dashboard');
+        }
+
+        scopedSanctuaryId = staffMember.sanctuaryId;
+        activeStaffName = staffMember.name;
+        activeStaffRole = staffMember.role.replace(/_/g, ' ');
+    }
+
     const params = await searchParams;
     const queryText = (params.q || '').trim();
     const statusFilter = (params.status || 'ALL') as ManifestStatusFilter;
     const categorySlug = (params.category || '').trim();
+    const selectedSanctuarySlug = isSuperAdmin ? (params.sanctuary || '').trim() : '';
     const dateWindow = params.window || '7d';
     const currentPage = Math.max(1, Number(params.page || '1') || 1);
 
@@ -52,8 +100,21 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
     const endOfToday = new Date(startOfToday);
     endOfToday.setDate(endOfToday.getDate() + 1);
 
-    // Build strictly typed Prisma where filter
-    const whereClause: Prisma.BookingWhereInput = {};
+    const sanctuaryFilterWhere: Prisma.SanctuaryWhereInput = scopedSanctuaryId
+        ? { id: scopedSanctuaryId }
+        : selectedSanctuarySlug
+          ? { slug: selectedSanctuarySlug }
+          : {};
+
+    const bookingSanctuaryScope: Prisma.BookingWhereInput = scopedSanctuaryId
+        ? { sanctuaryId: scopedSanctuaryId }
+        : selectedSanctuarySlug
+          ? { sanctuary: { slug: selectedSanctuarySlug } }
+          : {};
+
+    const whereClause: Prisma.BookingWhereInput = {
+        ...bookingSanctuaryScope,
+    };
 
     if (queryText) {
         whereClause.OR = [
@@ -94,8 +155,10 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
         allActiveBookings,
     ] = await Promise.all([
         prisma.sanctuary.findMany({
+            where: scopedSanctuaryId ? { id: scopedSanctuaryId } : {},
             select: {
                 id: true,
+                slug: true,
                 name: true,
                 code: true,
                 city: true,
@@ -111,8 +174,71 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
                                 id: true,
                                 unitCode: true,
                                 status: true,
+                                bookings: {
+                                    where: {
+                                        status: {
+                                            notIn: ['CANCELLED', 'NO_SHOW'],
+                                        },
+                                    },
+                                    select: {
+                                        checkInDate: true,
+                                        checkOutDate: true,
+                                    },
+                                },
                             },
                             orderBy: { unitCode: 'asc' },
+                        },
+                    },
+                    orderBy: { name: 'asc' },
+                },
+                experiences: {
+                    select: {
+                        id: true,
+                        title: true,
+                        pricePerPerson: true,
+                        currency: true,
+                        maxPartySize: true,
+                        operatingDays: true,
+                        dailySlots: true,
+                        bookings: {
+                            where: {
+                                itemType: 'EXPERIENCE',
+                                booking: {
+                                    status: {
+                                        notIn: ['CANCELLED', 'NO_SHOW'],
+                                    },
+                                },
+                            },
+                            select: {
+                                scheduledDate: true,
+                                scheduledTime: true,
+                            },
+                        },
+
+                    },
+                    orderBy: { title: 'asc' },
+                },
+                diningVenues: {
+                    select: {
+                        id: true,
+                        name: true,
+                        tastingMenuPrice: true,
+                        currency: true,
+                        maxPartySize: true,
+                        operatingDays: true,
+                        dailySlots: true,
+                        bookings: {
+                            where: {
+                                booking: {
+                                    status: {
+                                        notIn: ['CANCELLED', 'NO_SHOW'],
+                                    },
+                                },
+                            },
+                            select: {
+                                scheduledDate: true,
+                                scheduledTime: true,
+                            },
                         },
                     },
                     orderBy: { name: 'asc' },
@@ -121,12 +247,22 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
             orderBy: { createdAt: 'asc' },
         }),
         prisma.accommodationCategory.findMany({
+            where:
+                sanctuaryFilterWhere.id || sanctuaryFilterWhere.slug
+                    ? { sanctuary: sanctuaryFilterWhere }
+                    : {},
             select: { slug: true, name: true },
             orderBy: { name: 'asc' },
         }),
-        prisma.roomUnit.count(),
+        prisma.roomUnit.count({
+            where:
+                sanctuaryFilterWhere.id || sanctuaryFilterWhere.slug
+                    ? { accommodationCategory: { sanctuary: sanctuaryFilterWhere } }
+                    : {},
+        }),
         prisma.booking.count({
             where: {
+                ...bookingSanctuaryScope,
                 status: 'CHECKED_IN',
                 roomUnitId: { not: null },
             },
@@ -135,7 +271,16 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
         prisma.booking.findMany({
             where: whereClause,
             include: {
-                sanctuary: true,
+                sanctuary: {
+                    include: {
+                        diningVenues: {
+                            select: {
+                                name: true,
+                                mediaData: true,
+                            },
+                        },
+                    },
+                },
                 roomUnit: {
                     include: {
                         accommodationCategory: true,
@@ -147,7 +292,26 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
                         primaryMajordomo: true,
                     },
                 },
-                lineItems: true,
+                lineItems: {
+                    where: {
+                        OR: [
+                            { itemType: 'EXPERIENCE' },
+                            { itemType: 'DINING_RESERVATION' },
+                        ],
+                    },
+                    include: {
+                        experience: {
+                            select: {
+                                mediaData: true,
+                            },
+                        },
+                        diningVenue: {
+                            select: {
+                                mediaData: true
+                            }
+                        }
+                    },
+                },
                 folio: true,
             },
             orderBy: { checkInDate: 'asc' },
@@ -155,6 +319,7 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
             take: PAGE_SIZE,
         }),
         prisma.booking.findMany({
+            where: bookingSanctuaryScope,
             select: {
                 status: true,
                 checkInDate: true,
@@ -164,10 +329,24 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
         }),
     ]);
 
-    const sanctuary = sanctuaries[0] || null;
+    const activeSanctuary =
+        (selectedSanctuarySlug
+            ? sanctuaries.find((s) => s.slug === selectedSanctuarySlug)
+            : null) ||
+        (scopedSanctuaryId ? sanctuaries[0] : null);
+
     const drawerSanctuaries = mapSanctuariesToManualReservationOptions(sanctuaries);
 
-    // Compute KPIs
+    const headerSanctuaryName = activeSanctuary
+        ? activeSanctuary.name
+        : 'All Sanctuaries (Portfolio)';
+    const headerSanctuaryLocation = activeSanctuary
+        ? `${activeSanctuary.city}, ${activeSanctuary.country}`
+        : `${sanctuaries.length} Global Estates`;
+    const mastheadSanctuaryLabel = activeSanctuary
+        ? `${activeSanctuary.city}, ${activeSanctuary.country} (${activeSanctuary.code})`
+        : 'All Aurelia Sanctuaries (Portfolio)';
+
     const arrivingTodayCount = allActiveBookings.filter(function (b) {
         return (
             b.checkInDate &&
@@ -205,7 +384,6 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
             ? Math.round((occupiedUnitsCount / totalRoomUnitsCount) * 100)
             : 0;
 
-    // Map rows & drawer data
     const rows: ManifestBookingRow[] = [];
     const drawerDataById: Record<string, GuestFolioDrawerData> = {};
 
@@ -215,9 +393,64 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
         const balanceDue = booking.balanceDueAtCheckIn || 0;
         const sovereignTier = booking.user?.sovereignTier || 'EXPLORER';
 
+        const isAccommodation = booking.bookingType === 'ACCOMMODATION';
+        const primaryActivityItem = booking.lineItems[0];
+
+        const resolvedAllocationName = isAccommodation
+            ? booking.roomUnit?.accommodationCategory?.name || 'Sanctuary Suite'
+            : primaryActivityItem?.title ||
+              (booking.bookingType === 'DINING_RESERVATION'
+                  ? 'Sanctuary Dining Table'
+                  : 'Curated Experience');
+
+        const resolvedDateDisplay = isAccommodation
+            ? formatDateRange(booking.checkInDate, booking.checkOutDate)
+            : (primaryActivityItem?.scheduledDate || booking.checkInDate)?.toLocaleDateString(
+                  'en-US',
+                  { month: 'short', day: 'numeric' , timeZone: 'UTC' }
+              ) || 'TBD';
+
+        let resolvedHeroImageUrl: string;
+        if (isAccommodation) {
+            const rawSuiteImage = (
+                booking.roomUnit?.accommodationCategory?.mediaData as
+                    | { heroImage?: string }
+                    | null
+                    | undefined
+            )?.heroImage;
+            resolvedHeroImageUrl = resolveMediaUrl(
+                rawSuiteImage,
+                'accommodations'
+            );
+        } else {
+            const matchedDiningVenue =
+                booking.bookingType === 'DINING_RESERVATION' && primaryActivityItem
+                    ? booking.sanctuary?.diningVenues.find(function (v) {
+                          return (
+                              v.name.toLowerCase() ===
+                              primaryActivityItem.title.toLowerCase()
+                          );
+                      })
+                    : undefined;
+                
+            const rawActivityImage = (
+                (primaryActivityItem?.experience?.mediaData ||
+                    matchedDiningVenue?.mediaData) as
+                    | { imageUrl?: string }
+                    | null
+                    | undefined
+            )?.imageUrl;
+
+            resolvedHeroImageUrl = resolveMediaUrl(
+                rawActivityImage,
+                'experiencesAndDiningVenues'
+            );
+        }
+
         rows.push({
             id: booking.id,
             bookingReference: booking.bookingReference,
+            bookingType: booking.bookingType,
             sanctuaryCode: booking.sanctuary?.code || 'POS-01',
             guestTitle: booking.guestTitle,
             guestFirstName: booking.guestFirstName || 'Esteemed ',
@@ -227,12 +460,8 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
             unitCode: booking.roomUnit?.unitCode || 'UNASSIGNED',
             housekeepingStatus:
                 booking.roomUnit?.status || 'CLEAN_INSPECTED',
-            accommodationName:
-                booking.roomUnit?.accommodationCategory?.name || 'Sanctuary Suite',
-            dateRangeDisplay: formatDateRange(
-                booking.checkInDate,
-                booking.checkOutDate
-            ),
+            accommodationName: resolvedAllocationName,
+            dateRangeDisplay: resolvedDateDisplay,
             numberOfNights: booking.numberOfNights || 1,
             lineItems: booking.lineItems.map(function (item) {
                 return {
@@ -249,6 +478,7 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
         drawerDataById[booking.id] = {
             id: booking.id,
             bookingReference: booking.bookingReference,
+            bookingType: booking.bookingType,
             status: booking.status,
             sovereignTier,
             sovereignKeyNumber: booking.user?.sovereignKeyNumber || null,
@@ -261,21 +491,15 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
             guestCountryIso: booking.guestCountryIso,
             accompanyingGuestName: booking.accompanyingGuestName,
             unitCode: booking.roomUnit?.unitCode || 'UNASSIGNED',
-            accommodationName:
-                booking.roomUnit?.accommodationCategory?.name || 'Sanctuary Suite',
+            accommodationName: resolvedAllocationName,
             squareMeters: booking.roomUnit?.accommodationCategory?.squareMeters || 120,
             viewOrientation:
                 booking.roomUnit?.accommodationCategory?.viewOrientation ||
                 'Panoramic Sea View',
             housekeepingStatus:
                 booking.roomUnit?.status || 'CLEAN_INSPECTED',
-            suiteImageUrl:
-                (
-                    booking.roomUnit?.accommodationCategory?.mediaData as
-                        | { heroImage?: string }
-                        | null
-                        | undefined
-                )?.heroImage || '/limestone-villa.png',
+            suiteImageUrl: resolvedHeroImageUrl,
+            partySize: (booking.adultsCount || 0) + (booking.childrenCount || 0),
             transportDesignation: booking.transportDesignation,
             selectedArrivalWindowId: booking.selectedArrivalWindowId,
             assignedMajordomoName:
@@ -285,9 +509,10 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
             aromaIntensityPercent: booking.user?.profile?.aromaIntensityPercent,
             preferredPillowLeft: booking.user?.profile?.preferredPillowLeft,
             selectedPillowId: booking.selectedPillowId,
-            targetTemperatureCelsius:
-                booking.targetTemperatureCelsius,
-            idealRoomTemperatureCelsius: Number(booking.user?.profile?.idealRoomTemperatureCelsius),
+            targetTemperatureCelsius: booking.targetTemperatureCelsius,
+            idealRoomTemperatureCelsius: Number(
+                booking.user?.profile?.idealRoomTemperatureCelsius
+            ),
             turndownHerbalTea: booking.user?.profile?.turndownHerbalTea,
             preferredSoakingSalts: booking.user?.profile?.preferredSoakingSalts,
             dietaryAndCellarNuances: booking.dietaryAndCellarNuances,
@@ -302,10 +527,20 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
                         ? item.scheduledDate.toLocaleDateString('en-US', {
                               month: 'short',
                               day: 'numeric',
+                              timeZone: 'UTC',
+                          })
+                        : null,
+                    scheduledTimeDisplay: item.scheduledTime
+                        ? item.scheduledTime.toLocaleTimeString('en-US', {
+                              hour: 'numeric',
+                              minute: '2-digit',
+                              hour12: true,
+                              timeZone: 'UTC',
                           })
                         : null,
                 };
             }),
+
             roomNightlyTotalDisplay: formatCurrency(
                 booking.roomNightlyTotal || 0,
                 currency
@@ -322,90 +557,76 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
                 booking.taxesAndServiceTotal || 0,
                 currency
             ),
-            cityTaxDisplay: formatCurrency(
-                booking.cityTaxTotal || 0,
-                currency
-            ),
+            cityTaxDisplay: formatCurrency(booking.cityTaxTotal || 0, currency),
             grandTotalDisplay: formatCurrency(grandTotal, currency),
-            depositPaidDisplay: formatCurrency(
-                booking.depositPaid || 0,
-                currency
-            ),
+            depositPaidDisplay: formatCurrency(booking.depositPaid || 0, currency),
             balanceDueDisplay: formatCurrency(balanceDue, currency),
             folioStatus: booking.folio?.status || 'OPEN',
             cardBrand: booking.folio?.cardBrand,
             cardLast4: booking.folio?.cardLast4,
+            checkInDateIso: booking.checkInDate.toISOString(),
+            checkOutDateIso: booking.checkOutDate.toISOString(),
         };
     });
 
     const totalPages = Math.max(1, Math.ceil(totalMatchingCount / PAGE_SIZE));
 
     return (
-        <main className="min-h-screen bg-[#f6f3ee] text-[#1f1e1d]">
-            <ManifestUtilityHeader
-                sanctuaryName={sanctuary?.name || 'Sanctuary Positano'}
-                sanctuaryLocation={`${sanctuary?.city || 'Positano'}, ${
-                    sanctuary?.country || 'Italy'
-                }`}
-                localTimeDisplay="14:32 CEST"
-                weatherDisplay="24°C Clear"
-                occupancyPercent={occupancyPercent}
-                adrDisplay="€4,850"
-                staffName="Matteo Bellini"
-                staffRole="Senior Majordomo"
-                unreadAlertsCount={arrivingTodayCount}
-            />
-
-            <div className="max-w-360 mx-auto px-4 sm:px-8 py-8 space-y-6">
-                <ManifestMastheadAndKpis
-                    sanctuaries={drawerSanctuaries}
-                    defaultSanctuaryId={sanctuary?.id}
-                    metrics={{
-                        totalBookings: allActiveBookings.length,
-                        arrivingToday: arrivingTodayCount,
-                        inHouse: inHouseCount,
-                        departingToday: departingTodayCount,
-                        projectedRevenueDisplay: formatCurrency(projectedRevenue),
-                        occupancyCapacityNote: `${occupiedUnitsCount}/${totalRoomUnitsCount} units`,
-                        arrivalTransferNote: 'Pier M2 & Helipad',
-                        inHouseBreakdownNote: 'Active suites',
-                        departureNote: 'Scheduled check-outs',
-                        revenueDeltaNote: '+12.4% vs LY',
-                    }}
-                    sanctuaryLabel={`${sanctuary?.city || 'Positano'}, ${
-                        sanctuary?.country || 'Italy'
-                    } (${sanctuary?.code || 'POS-01'})`}
-                />
-
-                <ManifestFilterBar
-                    suiteCategories={suiteCategories}
-                    initialSearch={queryText}
-                    initialStatus={statusFilter}
-                    initialCategory={categorySlug}
-                    initialDateWindow={dateWindow}
-                    statusCounts={{
-                        all: allActiveBookings.length,
-                        arrivingToday: arrivingTodayCount,
-                        inHouse: inHouseCount,
-                        confirmed: confirmedCount,
-                        checkedOut: checkedOutCount,
-                    }}
-                />
-
-                <ManifestInteractiveCoordinator
-                    rows={rows}
-                    drawerDataById={drawerDataById}
-                    totalCount={totalMatchingCount}
-                    currentPage={currentPage}
-                    totalPages={totalPages}
-                    initialSelectedId={rows[0]?.id || null}
-                />
-
-                <OperationalDispatchStrip
-                    marinaDispatchNote="Riva Aquarama transfers synchronized with Pier M2 harbor master. Live AIS transponder tracking active."
-                    sommelierCellarNote="Private cellar reserves & vintage Krug allocations staged for today's arriving Sovereign Key patrons."
-                />
-            </div>
-        </main>
+        <ReservationsManifestPage
+            header={{
+                sanctuaryName: headerSanctuaryName,
+                sanctuaryLocation: headerSanctuaryLocation,
+                localTimeDisplay: '14:32 CEST',
+                weatherDisplay: '24°C Clear',
+                occupancyPercent,
+                adrDisplay: '€4,850',
+                staffName: activeStaffName,
+                staffRole: activeStaffRole,
+                unreadAlertsCount: arrivingTodayCount,
+            }}
+            drawerSanctuaries={drawerSanctuaries}
+            defaultSanctuaryId={activeSanctuary?.id || sanctuaries[0]?.id}
+            sanctuaryLabel={mastheadSanctuaryLabel}
+            metrics={{
+                totalBookings: allActiveBookings.length,
+                arrivingToday: arrivingTodayCount,
+                inHouse: inHouseCount,
+                departingToday: departingTodayCount,
+                projectedRevenueDisplay: formatCurrency(projectedRevenue),
+                occupancyCapacityNote: `${occupiedUnitsCount}/${totalRoomUnitsCount} units`,
+                arrivalTransferNote: 'Pier M2 & Helipad',
+                inHouseBreakdownNote: 'Active suites',
+                departureNote: 'Scheduled check-outs',
+                revenueDeltaNote: '+12.4% vs LY',
+            }}
+            suiteCategories={suiteCategories}
+            sanctuaries={
+                isSuperAdmin
+                    ? sanctuaries.map((s) => ({
+                          id: s.id,
+                          slug: s.slug,
+                          name: s.name,
+                          code: s.code,
+                      }))
+                    : undefined
+            }
+            initialSanctuary={selectedSanctuarySlug}
+            initialSearch={queryText}
+            initialStatus={statusFilter}
+            initialCategory={categorySlug}
+            initialDateWindow={dateWindow}
+            statusCounts={{
+                all: allActiveBookings.length,
+                arrivingToday: arrivingTodayCount,
+                inHouse: inHouseCount,
+                confirmed: confirmedCount,
+                checkedOut: checkedOutCount,
+            }}
+            rows={rows}
+            drawerDataById={drawerDataById}
+            totalCount={totalMatchingCount}
+            currentPage={currentPage}
+            totalPages={totalPages}
+        />
     );
 }

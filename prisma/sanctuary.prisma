@@ -73,6 +73,7 @@ model DiningVenue {
   operatingDays    Json?
   dailySlots       Json?
   optionalAddOns   Json?
+  bookings         BookingLineItem[]
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
   sanctuary        Sanctuary @relation(fields: [sanctuaryId], references: [id], onDelete: Cascade)

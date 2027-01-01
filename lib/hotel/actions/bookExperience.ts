@@ -80,14 +80,15 @@ function generateNauticalReference(sanctuaryCode: string = 'POS', prefix: string
     return `AUR-${prefix}-${sanctuaryCode.toUpperCase()}-${year}-${randomHex}`;
 }
 
-function parseName(fullName: string): { firstName: string; lastName: string } {
-    const parts = fullName.trim().split(/\s+/);
+function parseName(fullName: string): { firstName: string; lastName: string, title: string } {
+    const parts = fullName.trim().split(' ');
     if (parts.length === 1) {
-        return { firstName: parts[0] || 'Patron', lastName: 'Esteemed' };
+        return { firstName: parts[0] || 'Patron', lastName: 'Esteemed' , title: ''};
     }
-    const firstName = parts[0] || 'Patron';
-    const lastName = parts.slice(1).join(' ') || 'Esteemed';
-    return { firstName, lastName };
+    const title = parts[0] || 'Mr.'
+    const firstName = parts[1];
+    const lastName = parts.slice(2).join(' ') || '';
+    return { firstName, lastName, title };
 }
 
 function calculateTierDiscountPercent(tier?: string | null): number {
@@ -445,6 +446,7 @@ export async function executeExperienceBookingTransaction(
                     data: {
                         bookingId: activeStay.id,
                         experienceId: experienceRecord ? experienceRecord.id : null,
+                        diningVenueId: isDining && diningRecord ? diningRecord.id : null,
                         itemType,
                         title: itemTitle,
                         description: `Scheduled: ${payload.departureSlotDisplay}. Lead: ${payload.leadPatronName}. Party: ${payload.guestsCount}. ${itemDescription}`,
@@ -463,6 +465,7 @@ export async function executeExperienceBookingTransaction(
                         data: {
                             bookingId: activeStay.id,
                             experienceId: experienceRecord ? experienceRecord.id : null,
+                            diningVenueId: isDining && diningRecord ? diningRecord.id : null,
                             itemType: 'PROVISION_ADDON',
                             title: prov.title,
                             description: `Curated provision for ${itemTitle}`,
@@ -553,7 +556,7 @@ export async function executeExperienceBookingTransaction(
 
     // Standalone Guaranteed Experience or Dining Booking Transaction
     const bookingRef = generateNauticalReference(sanctuaryCode, referencePrefix);
-    const { firstName, lastName } = parseName(payload.leadPatronName);
+    const { title, firstName, lastName } = parseName(payload.leadPatronName);
 
     let defaultAccommodation = await prisma.accommodationCategory.findFirst({
         where: { sanctuaryId },
@@ -610,7 +613,7 @@ export async function executeExperienceBookingTransaction(
                     grandTotal: grossSubtotal,
                     depositPaid: grossSubtotal,
                     balanceDueAtCheckIn: 0.0,
-                    guestTitle: 'Patron',
+                    guestTitle: title,
                     guestFirstName: firstName,
                     guestLastName: lastName,
                     guestEmail: patronEmail,
@@ -627,6 +630,7 @@ export async function executeExperienceBookingTransaction(
                 data: {
                     bookingId: newBooking.id,
                     experienceId: experienceRecord ? experienceRecord.id : null,
+                    diningVenueId: isDining && diningRecord ? diningRecord.id : null,
                     itemType,
                     title: itemTitle,
                     description: `Scheduled slot: ${payload.departureSlotDisplay}. Lead: ${payload.leadPatronName}. Party: ${payload.guestsCount}. ${itemDescription}`,
@@ -639,12 +643,13 @@ export async function executeExperienceBookingTransaction(
                     durationMinutes,
                 },
             });
-        
+
             for (const prov of payload.selectedProvisions) {
                 await tx.bookingLineItem.create({
                     data: {
                         bookingId: newBooking.id,
                         experienceId: experienceRecord ? experienceRecord.id : null,
+                        diningVenueId: isDining && diningRecord ? diningRecord.id : null,
                         itemType: 'PROVISION_ADDON',
                         title: prov.title,
                         description: `Curated provision for ${itemTitle}`,

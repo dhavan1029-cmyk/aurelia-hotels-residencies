@@ -13,6 +13,8 @@ import {
 import {
     checkInPatronAction,
     issueDigitalKeyAction,
+    cancelBookingAdminAction,
+    checkOutPatronAction,
 } from '@/lib/admin/actions/manifestActions';
 
 export interface ManifestInteractiveCoordinatorProps {
@@ -45,7 +47,7 @@ export function ManifestInteractiveCoordinator({
         : null;
 
     function handlePageChange(nextPage: number) {
-        const params = new URLSearchParams(searchParams.toString());
+        const params = new URLSearchParams((searchParams || '').toString());
         params.set('page', String(nextPage));
         router.push(`${pathname}?${params.toString()}`);
     }
@@ -55,10 +57,20 @@ export function ManifestInteractiveCoordinator({
         if (res.success) {
             router.refresh();
         }
+        return res;
     }
 
     async function handleIssueDigitalKey(bookingId: string) {
-        await issueDigitalKeyAction(bookingId);
+        const res = await issueDigitalKeyAction(bookingId);
+        return res;
+    }
+
+    async function handleCancelBooking(bookingId: string, reason?: string) {
+        const res = await cancelBookingAdminAction(bookingId, reason);
+        if (res.success) {
+            router.refresh();
+        }
+        return res;
     }
 
     return (
@@ -78,12 +90,14 @@ export function ManifestInteractiveCoordinator({
 
             {/* Right: Guest Folio & Arrival Coordination Drawer */}
             {activeBooking && (
-                <div className='mt-6 sm:mt-8 lg:mt-12'>
+                <div className="mt-6 sm:mt-8 lg:mt-12">
                     <GuestFolioDrawer
                         booking={activeBooking}
                         onClose={() => setSelectedBookingId(null)}
                         onCheckInPatron={handleCheckInPatron}
+                        onCheckOutPatron={checkOutPatronAction}
                         onIssueDigitalKey={handleIssueDigitalKey}
+                        onCancelBooking={handleCancelBooking}
                     />
                 </div>
             )}
@@ -92,3 +106,4 @@ export function ManifestInteractiveCoordinator({
 }
 
 export default ManifestInteractiveCoordinator;
+

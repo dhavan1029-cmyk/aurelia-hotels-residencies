@@ -2,6 +2,7 @@
 
 import React, { useState, useTransition } from 'react';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
+import type { SanctuaryFilterOption } from '../pricing/PricingFilterBar';
 
 export type ManifestStatusFilter =
     | 'ALL'
@@ -17,6 +18,8 @@ export interface SuiteCategoryOption {
 
 export interface ManifestFilterBarProps {
     suiteCategories: SuiteCategoryOption[];
+    sanctuaries?: SanctuaryFilterOption[];
+    initialSanctuary?: string;
     initialSearch?: string;
     initialStatus?: ManifestStatusFilter;
     initialCategory?: string;
@@ -53,6 +56,8 @@ const DATE_WINDOWS = [
 
 export function ManifestFilterBar({
     suiteCategories,
+    sanctuaries = [],
+    initialSanctuary = '',
     initialSearch = '',
     initialStatus = 'ALL',
     initialCategory = '',
@@ -67,7 +72,7 @@ export function ManifestFilterBar({
     const [searchInput, setSearchInput] = useState(initialSearch);
 
     function updateQueryParams(updates: Record<string, string>) {
-        const params = new URLSearchParams(searchParams.toString());
+        const params = new URLSearchParams((searchParams || '').toString());
 
         Object.entries(updates).forEach(function ([key, value]) {
             if (!value || value === 'ALL') {
@@ -89,7 +94,7 @@ export function ManifestFilterBar({
         const targetUrl = queryString ? `${pathname}?${queryString}` : pathname;
 
         startTransition(function () {
-            router.push(targetUrl);
+            router.push(targetUrl || '');
         });
     }
 
@@ -108,7 +113,7 @@ export function ManifestFilterBar({
             aria-label="Manifest Search and Filters"
             className="bg-[#fcf9f4] border border-[#e8e4dc] p-4 sm:p-5 space-y-4"
         >
-            {/* Top Row: Search Input + Date Window + Suite Category */}
+            {/* Top Row: Search Input + Sanctuary + Date Window + Suite Category */}
             <div className="flex flex-col lg:flex-row lg:items-center gap-3">
                 <form
                     onSubmit={handleSearchSubmit}
@@ -147,6 +152,31 @@ export function ManifestFilterBar({
                 </form>
 
                 <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 shrink-0">
+                    {sanctuaries && sanctuaries.length > 1 && (
+                        <div className="flex items-center gap-2 bg-white border border-[#ded9ce] px-3 py-2">
+                            <span className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#78756d]">
+                                Sanctuary:
+                            </span>
+                            <select
+                                aria-label="Filter by sanctuary"
+                                value={initialSanctuary || ''}
+                                onChange={(e) =>
+                                    updateQueryParams({ sanctuary: e.target.value })
+                                }
+                                className="bg-transparent text-xs font-sans text-[#1f1e1d] focus:outline-none cursor-pointer max-w-45"
+                            >
+                                <option value="">All Sanctuaries</option>
+                                {sanctuaries.map(function (s) {
+                                    return (
+                                        <option key={s.slug} value={s.slug}>
+                                            {s.name} ({s.code})
+                                        </option>
+                                    );
+                                })}
+                            </select>
+                        </div>
+                    )}
+
                     {/* Date Window Select */}
                     <div className="flex items-center gap-2 bg-white border border-[#ded9ce] px-3 py-2">
                         <span className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#78756d]">

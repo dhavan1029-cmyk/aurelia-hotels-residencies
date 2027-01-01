@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { SingleDateCalendar } from './SingleDateCalendar';
+import { SingleDateCalendar } from '../../../ui/SingleDateCalendar';
 import { parseISODate, toISODate } from '@/components/ui/DateRangeCalendar';
 import { SovereignPhoneInput } from '@/components/hotel/auth/SovereignPhoneInput';
 import type { CountryIso2, StrictValidationResult } from '@/lib/data/phoneValidator';

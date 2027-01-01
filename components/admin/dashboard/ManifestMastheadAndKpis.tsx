@@ -61,7 +61,7 @@ export function ManifestMastheadAndKpis({
                 <div className="flex flex-wrap items-center gap-3 shrink-0">
                     <a
                         href={exportCsvHref}
-                        className="px-4 py-2.5 border border-[#ded9ce] bg-[#fcf9f4] text-[10.5px] font-mono uppercase tracking-[0.16em] text-[#1f1e1d] hover:border-[#1f1e1d] transition-colors"
+                        className="px-4 py-2.5 border border-[#ded9ce] bg-white text-[10.5px] font-mono uppercase tracking-[0.16em] text-[#1f1e1d] hover:border-[#1f1e1d] transition-colors"
                     >
                         Export CSV
                     </a>
@@ -76,7 +76,7 @@ export function ManifestMastheadAndKpis({
             {/* 5-Card KPI Strip */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
                 {/* 1. Total Bookings */}
-                <article className="bg-[#fcf9f4] border border-[#e8e4dc] p-5 space-y-3">
+                <article className="bg-white border border-[#e8e4dc] p-5 space-y-3">
                     <p className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#78756d]">
                         TOTAL BOOKINGS
                     </p>
@@ -91,7 +91,7 @@ export function ManifestMastheadAndKpis({
                 </article>
 
                 {/* 2. Arriving Today */}
-                <article className="bg-[#fcf9f4] border border-[#e8e4dc] p-5 space-y-3">
+                <article className="bg-white border border-[#e8e4dc] p-5 space-y-3">
                     <p className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#78756d]">
                         ARRIVING TODAY
                     </p>
@@ -106,7 +106,7 @@ export function ManifestMastheadAndKpis({
                 </article>
 
                 {/* 3. In-House (CHECKED_IN) */}
-                <article className="bg-[#fcf9f4] border border-[#e8e4dc] p-5 space-y-3">
+                <article className="bg-white border border-[#e8e4dc] p-5 space-y-3">
                     <p className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#78756d]">
                         IN-HOUSE (CHECKED_IN)
                     </p>
@@ -121,7 +121,7 @@ export function ManifestMastheadAndKpis({
                 </article>
 
                 {/* 4. Departing Today */}
-                <article className="bg-[#fcf9f4] border border-[#e8e4dc] p-5 space-y-3">
+                <article className="bg-white border border-[#e8e4dc] p-5 space-y-3">
                     <p className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#78756d]">
                         DEPARTING TODAY
                     </p>
@@ -136,7 +136,7 @@ export function ManifestMastheadAndKpis({
                 </article>
 
                 {/* 5. Projected Revenue */}
-                <article className="bg-[#fcf9f4] border border-[#e8e4dc] p-5 space-y-3">
+                <article className="bg-white border border-[#e8e4dc] p-5 space-y-3">
                     <p className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#78756d]">
                         PROJECTED REVENUE
                     </p>
